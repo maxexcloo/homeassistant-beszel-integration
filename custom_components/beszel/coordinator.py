@@ -88,7 +88,12 @@ class BeszelDataUpdateCoordinator(DataUpdateCoordinator):
                 self._fetch_containers(systems),
                 self._fetch_system_details(systems),
                 self._fetch_network_probes(systems),
-                self._fetch_smart_devices(systems),
+                self._fetch_grouped_records(
+                    systems,
+                    self.api_client.async_get_smart_devices,
+                    "smart_devices",
+                    "S.M.A.R.T. reports",
+                ),
                 self._fetch_system_stats(systems),
             )
 
@@ -132,25 +137,9 @@ class BeszelDataUpdateCoordinator(DataUpdateCoordinator):
         """Fetch container reports, reusing the cached reports on failure."""
         if not self.config_entry.options.get(CONF_CONTAINERS, DEFAULT_CONTAINERS):
             return {}
-        try:
-            records = await self.api_client.async_get_containers()
-        except BeszelApiAuthError:
-            raise
-        except Exception as err:  # noqa: BLE001 - containers are best-effort
-            _LOGGER.warning(
-                "Error fetching containers from Beszel Hub %s for systems %s: %s",
-                self.api_client.host,
-                _system_names(systems),
-                err,
-            )
-            return {
-                system_id: system.get("containers", {})
-                for system_id, system in (self.data or {}).items()
-            }
-        containers = {}
-        for record in records:
-            containers.setdefault(record["system"], {})[record["id"]] = record
-        return containers
+        return await self._fetch_grouped_records(
+            systems, self.api_client.async_get_containers, "containers", "containers"
+        )
 
     async def _fetch_network_probes(self, systems):
         """Fetch probes independently, preserving each failed sample's cache."""
@@ -226,27 +215,28 @@ class BeszelDataUpdateCoordinator(DataUpdateCoordinator):
             )
         return self._details
 
-    async def _fetch_smart_devices(self, systems):
-        """Fetch S.M.A.R.T. reports, reusing the cached reports on failure."""
+    async def _fetch_grouped_records(self, systems, fetch, cache_key, label):
+        """Group optional records by system and keep the cache on request failure."""
         try:
-            records = await self.api_client.async_get_smart_devices()
+            records = await fetch()
         except BeszelApiAuthError:
             raise
-        except Exception as err:  # noqa: BLE001 - S.M.A.R.T. is best-effort
+        except Exception as err:  # noqa: BLE001 - these collections are best-effort
             _LOGGER.warning(
-                "Error fetching S.M.A.R.T. reports from Beszel Hub %s for systems %s: %s",
+                "Error fetching %s from Beszel Hub %s for systems %s: %s",
+                label,
                 self.api_client.host,
                 _system_names(systems),
                 err,
             )
             return {
-                system_id: system.get("smart_devices", {})
+                system_id: system.get(cache_key, {})
                 for system_id, system in (self.data or {}).items()
             }
-        drives = {}
+        grouped = {}
         for record in records:
-            drives.setdefault(record["system"], {})[record["id"]] = record
-        return drives
+            grouped.setdefault(record["system"], {})[record["id"]] = record
+        return grouped
 
     async def _fetch_system_stats(self, systems):
         """Fetch fresh statistics records, returning None on a partial failure."""
