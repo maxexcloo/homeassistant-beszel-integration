@@ -78,9 +78,9 @@ from .const import (
     STATS_MAX_AGE,
 )
 from .container import container_details, create_container_sensors
+from .data import as_number
 from .entity import (
     BeszelEntity,
-    as_number,
     container_identifier,
     device_details,
     device_identifier,

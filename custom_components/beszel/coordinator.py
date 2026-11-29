@@ -23,7 +23,7 @@ from .const import (
     DOMAIN,
     STATS_MAX_AGE,
 )
-from .network_probe import probe_max_age
+from .data import probe_max_age
 
 _LOGGER = logging.getLogger(__name__)
 

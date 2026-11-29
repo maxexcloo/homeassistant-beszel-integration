@@ -28,9 +28,9 @@ from .const import (
     MANUFACTURER,
     STATS_MAX_AGE,
 )
+from .data import as_number
 from .entity import (
     BeszelEntity,
-    as_number,
     container_identifier,
     device_identifier,
     entity_unique_id,
