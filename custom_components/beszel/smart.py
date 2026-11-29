@@ -11,7 +11,9 @@ from homeassistant.const import EntityCategory, UnitOfTemperature, UnitOfTime
 from .const import (
     ATTR_SMART_CYCLES,
     ATTR_SMART_HOURS,
+    ATTR_SMART_MODEL,
     ATTR_SMART_NAME,
+    ATTR_SMART_SERIAL,
     ATTR_SMART_TEMPERATURE,
 )
 from .entity import BeszelEntity, as_number, entity_unique_id
@@ -53,6 +55,16 @@ def _smart_value(disk, key):
     return value
 
 
+def _disk_label(disk, disk_id):
+    """Name a disk by model and serial, which survive kernel device renumbering."""
+    model = disk.get(ATTR_SMART_MODEL)
+    serial = disk.get(ATTR_SMART_SERIAL) or ""
+    parts = (model, serial[-4:]) if model else (serial,)
+    return (
+        " ".join(part for part in parts if part) or disk.get(ATTR_SMART_NAME) or disk_id
+    )
+
+
 def smart_unique_id(coordinator, system_id, disk_id, key):
     """Return an entity ID scoped to the Hub, system and stable disk record."""
     return entity_unique_id(
@@ -90,9 +102,7 @@ class BeszelSmartEntity(BeszelEntity):
         self._attr_unique_id = smart_unique_id(
             coordinator, system_id, disk_id, description.key
         )
-        self._attr_translation_placeholders = {
-            "disk": self.disk.get(ATTR_SMART_NAME) or disk_id
-        }
+        self._attr_translation_placeholders = {"disk": _disk_label(self.disk, disk_id)}
 
     @property
     def disk(self):
