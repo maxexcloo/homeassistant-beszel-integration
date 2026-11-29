@@ -82,7 +82,7 @@ async def _async_validate_input(hass, data):
 class BeszelConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Beszel."""
 
-    VERSION = 3
+    VERSION = 4
 
     @staticmethod
     @callback

@@ -21,6 +21,7 @@ SMART_SENSOR_DESCRIPTIONS = (
         key=ATTR_SMART_CYCLES,
         translation_key="smart_power_cycles",
         entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
         state_class=SensorStateClass.TOTAL_INCREASING,
     ),
     SensorEntityDescription(
@@ -28,6 +29,7 @@ SMART_SENSOR_DESCRIPTIONS = (
         translation_key="smart_power_on_hours",
         device_class=SensorDeviceClass.DURATION,
         entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
         native_unit_of_measurement=UnitOfTime.HOURS,
         state_class=SensorStateClass.TOTAL_INCREASING,
     ),
@@ -36,6 +38,7 @@ SMART_SENSOR_DESCRIPTIONS = (
         translation_key="smart_temperature",
         device_class=SensorDeviceClass.TEMPERATURE,
         entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         state_class=SensorStateClass.MEASUREMENT,
     ),

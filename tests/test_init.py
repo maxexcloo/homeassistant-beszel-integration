@@ -1,6 +1,6 @@
 """Tests for Beszel integration setup."""
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, PropertyMock, patch
 
 from homeassistant.const import EntityCategory
 from homeassistant.helpers import device_registry as dr
@@ -9,7 +9,7 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.beszel import async_remove_config_entry_device
-from custom_components.beszel.const import DOMAIN
+from custom_components.beszel.const import CONF_CONTAINERS, CONF_NETWORK_PROBES, DOMAIN
 from custom_components.beszel.diagnostics import async_get_config_entry_diagnostics
 
 
@@ -28,7 +28,14 @@ async def test_integration_setup_update_and_unload(hass, freezer):
     entry.add_to_hass(hass)
     registry = er.async_get(hass)
     prefix = f"beszel_{entry.entry_id}_system"
-    with patch("custom_components.beszel.BeszelApiClient", autospec=True) as api_class:
+    with (
+        patch("custom_components.beszel.BeszelApiClient", autospec=True) as api_class,
+        patch(
+            "homeassistant.helpers.entity.Entity.entity_registry_enabled_default",
+            new_callable=PropertyMock,
+            return_value=True,
+        ),
+    ):
         api = api_class.return_value
         api.host = "http://beszel.local"
         api.async_get_containers.return_value = [
@@ -75,6 +82,8 @@ async def test_integration_setup_update_and_unload(hass, freezer):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
         coordinator = entry.runtime_data
+        assert entry.version == 4
+        assert entry.options == {CONF_CONTAINERS: True, CONF_NETWORK_PROBES: True}
 
         def state(suffix, platform="sensor"):
             entity_id = registry.async_get_entity_id(
@@ -224,6 +233,57 @@ async def test_integration_setup_update_and_unload(hass, freezer):
         await hass.async_block_till_done()
         assert not coordinator._listeners
         assert state("stats_cpu").state == "unavailable"
+
+
+async def test_new_entries_enable_only_core_entities(hass):
+    """New entries skip optional collections and enable only core system entities."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={"host": "http://beszel.local", "password": "password", "username": "u"},
+        version=4,
+    )
+    entry.add_to_hass(hass)
+    with patch("custom_components.beszel.BeszelApiClient", autospec=True) as api_class:
+        api = api_class.return_value
+        api.async_get_smart_devices.return_value = [
+            {"hours": 1, "id": "disk", "state": "PASSED", "system": "system"}
+        ]
+        api.async_get_system_details.return_value = {}
+        api.async_get_systems.return_value = [
+            {"id": "system", "info": {"os": 0, "u": 90, "v": "0.18.0"}, "status": "up"}
+        ]
+        api.async_get_latest_system_stats.return_value = {
+            "system": {
+                "created": dt_util.utcnow().isoformat(),
+                "stats": {"cpu": 1, "d": 100, "dp": 2, "mp": 3, "t": {"cpu": 40}},
+            }
+        }
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    registry = er.async_get(hass)
+    prefix = f"beszel_{entry.entry_id}_system_"
+    enabled = {
+        registry_entry.unique_id.removeprefix(prefix): not registry_entry.disabled
+        for registry_entry in er.async_entries_for_config_entry(
+            registry, entry.entry_id
+        )
+    }
+    assert enabled == {
+        "info_os": True,
+        "info_u": True,
+        "info_v": True,
+        "smart_disk_hours": False,
+        "smart_disk_state": True,
+        "stats_cpu": True,
+        "stats_d": False,
+        "stats_dp": True,
+        "stats_mp": True,
+        "status_status": True,
+        "temperature_cpu": False,
+    }
+    api.async_get_containers.assert_not_called()
+    api.async_get_network_monitors.assert_not_called()
 
 
 async def test_probe_device_is_discovered_updated_and_removable(hass, freezer):
