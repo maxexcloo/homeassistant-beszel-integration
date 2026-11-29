@@ -102,6 +102,7 @@ class BeszelSensorDescription(SensorEntityDescription):
     """Describe a Beszel sensor."""
 
     data_source: str = "stats"
+    entity_registry_enabled_default: bool = False
     value_fn: ValueFunction | None = None
 
 
@@ -262,6 +263,7 @@ INFO_SENSOR_DESCRIPTIONS = (
     BeszelSensorDescription(
         key=ATTR_AGENT_VERSION,
         translation_key="agent_version",
+        entity_registry_enabled_default=True,
         data_source="info",
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
@@ -309,6 +311,7 @@ INFO_SENSOR_DESCRIPTIONS = (
     BeszelSensorDescription(
         key=ATTR_OS,
         translation_key="operating_system",
+        entity_registry_enabled_default=True,
         data_source="info",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: os_name(data.get(ATTR_OS)),
@@ -340,6 +343,7 @@ INFO_SENSOR_DESCRIPTIONS = (
     BeszelSensorDescription(
         key=ATTR_UPTIME,
         translation_key="uptime",
+        entity_registry_enabled_default=True,
         data_source="info",
         device_class=SensorDeviceClass.DURATION,
         entity_category=EntityCategory.DIAGNOSTIC,
@@ -367,6 +371,7 @@ STATS_SENSOR_DESCRIPTIONS = (
     BeszelSensorDescription(
         key=ATTR_CPU_PERCENT,
         translation_key="cpu_usage",
+        entity_registry_enabled_default=True,
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
     ),
@@ -380,7 +385,6 @@ STATS_SENSOR_DESCRIPTIONS = (
     BeszelSensorDescription(
         key="disk_read_await_ms",
         translation_key="disk_read_await",
-        entity_registry_enabled_default=False,
         device_class=SensorDeviceClass.DURATION,
         native_unit_of_measurement=UnitOfTime.MILLISECONDS,
         state_class=SensorStateClass.MEASUREMENT,
@@ -397,7 +401,6 @@ STATS_SENSOR_DESCRIPTIONS = (
     BeszelSensorDescription(
         key="disk_read_time_percent",
         translation_key="disk_read_time",
-        entity_registry_enabled_default=False,
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda data: _rounded(_array_item(data, ATTR_DISK_IO_STATS, 0)),
@@ -412,6 +415,7 @@ STATS_SENSOR_DESCRIPTIONS = (
     BeszelSensorDescription(
         key=ATTR_DISK_PERCENT,
         translation_key="disk_usage",
+        entity_registry_enabled_default=True,
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
     ),
@@ -425,7 +429,6 @@ STATS_SENSOR_DESCRIPTIONS = (
     BeszelSensorDescription(
         key="disk_weighted_io_percent",
         translation_key="disk_weighted_io",
-        entity_registry_enabled_default=False,
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda data: _rounded(_array_item(data, ATTR_DISK_IO_STATS, 5)),
@@ -433,7 +436,6 @@ STATS_SENSOR_DESCRIPTIONS = (
     BeszelSensorDescription(
         key="disk_write_await_ms",
         translation_key="disk_write_await",
-        entity_registry_enabled_default=False,
         device_class=SensorDeviceClass.DURATION,
         native_unit_of_measurement=UnitOfTime.MILLISECONDS,
         state_class=SensorStateClass.MEASUREMENT,
@@ -450,7 +452,6 @@ STATS_SENSOR_DESCRIPTIONS = (
     BeszelSensorDescription(
         key="disk_write_time_percent",
         translation_key="disk_write_time",
-        entity_registry_enabled_default=False,
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda data: _rounded(_array_item(data, ATTR_DISK_IO_STATS, 1)),
@@ -483,6 +484,7 @@ STATS_SENSOR_DESCRIPTIONS = (
     BeszelSensorDescription(
         key=ATTR_MEM_PERCENT,
         translation_key="memory_usage",
+        entity_registry_enabled_default=True,
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
     ),
@@ -523,6 +525,7 @@ STATS_SENSOR_DESCRIPTIONS = (
     BeszelSensorDescription(
         key="status",
         translation_key="status",
+        entity_registry_enabled_default=True,
         data_source="status",
         device_class=SensorDeviceClass.ENUM,
         options=["down", "paused", "pending", "unknown", "up"],
@@ -563,7 +566,6 @@ EXTRA_FS_SENSOR_DESCRIPTIONS = (
     BeszelSensorDescription(
         key="read_await_ms",
         translation_key="filesystem_read_await",
-        entity_registry_enabled_default=False,
         device_class=SensorDeviceClass.DURATION,
         native_unit_of_measurement=UnitOfTime.MILLISECONDS,
         state_class=SensorStateClass.MEASUREMENT,
@@ -580,7 +582,6 @@ EXTRA_FS_SENSOR_DESCRIPTIONS = (
     BeszelSensorDescription(
         key="read_time_percent",
         translation_key="filesystem_read_time",
-        entity_registry_enabled_default=False,
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda data: _rounded(_array_item(data, ATTR_FS_DISK_IO_STATS, 0)),
@@ -611,7 +612,6 @@ EXTRA_FS_SENSOR_DESCRIPTIONS = (
     BeszelSensorDescription(
         key="weighted_io_percent",
         translation_key="filesystem_weighted_io",
-        entity_registry_enabled_default=False,
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda data: _rounded(_array_item(data, ATTR_FS_DISK_IO_STATS, 5)),
@@ -619,7 +619,6 @@ EXTRA_FS_SENSOR_DESCRIPTIONS = (
     BeszelSensorDescription(
         key="write_await_ms",
         translation_key="filesystem_write_await",
-        entity_registry_enabled_default=False,
         device_class=SensorDeviceClass.DURATION,
         native_unit_of_measurement=UnitOfTime.MILLISECONDS,
         state_class=SensorStateClass.MEASUREMENT,
@@ -636,7 +635,6 @@ EXTRA_FS_SENSOR_DESCRIPTIONS = (
     BeszelSensorDescription(
         key="write_time_percent",
         translation_key="filesystem_write_time",
-        entity_registry_enabled_default=False,
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda data: _rounded(_array_item(data, ATTR_FS_DISK_IO_STATS, 1)),

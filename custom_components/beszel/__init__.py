@@ -55,6 +55,18 @@ def _async_remove_disabled_devices(hass, entry):
             device_registry.async_remove_device(device.id)
 
 
+async def async_migrate_entry(hass, entry):
+    """Keep containers and network probes on for entries created before version 4."""
+    if entry.version != 3:
+        return False
+    hass.config_entries.async_update_entry(
+        entry,
+        options={CONF_CONTAINERS: True, CONF_NETWORK_PROBES: True, **entry.options},
+        version=4,
+    )
+    return True
+
+
 async def async_unload_entry(hass, entry):
     """Unload a config entry."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

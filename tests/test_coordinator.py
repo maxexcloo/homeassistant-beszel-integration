@@ -11,6 +11,8 @@ from custom_components.beszel.api import BeszelApiAuthError
 from custom_components.beszel.const import CONF_CONTAINERS, CONF_NETWORK_PROBES, DOMAIN
 from custom_components.beszel.coordinator import BeszelDataUpdateCoordinator
 
+ENABLED = {CONF_CONTAINERS: True, CONF_NETWORK_PROBES: True}
+
 
 class FakeApiClient:
     """Return deterministic Beszel data."""
@@ -65,7 +67,9 @@ class TestBeszelDataUpdateCoordinator:
             side_effect=RuntimeError("probe statistics unavailable")
         )
         coordinator = BeszelDataUpdateCoordinator(
-            hass, api_client=api, config_entry=MockConfigEntry(domain=DOMAIN)
+            hass,
+            api_client=api,
+            config_entry=MockConfigEntry(domain=DOMAIN, options=ENABLED),
         )
         sample = {"created": 1000, "total_count": 1}
         coordinator.data = {
@@ -128,7 +132,9 @@ class TestBeszelDataUpdateCoordinator:
         )
         method.side_effect = BeszelApiAuthError("expired token")
         coordinator = BeszelDataUpdateCoordinator(
-            hass, api_client=api, config_entry=MockConfigEntry(domain=DOMAIN)
+            hass,
+            api_client=api,
+            config_entry=MockConfigEntry(domain=DOMAIN, options=ENABLED),
         )
         with pytest.raises(ConfigEntryAuthFailed, match="beszel.local"):
             await coordinator._async_update_data()
@@ -141,7 +147,9 @@ class TestBeszelDataUpdateCoordinator:
         )
         api.async_get_latest_network_monitor_stats = AsyncMock(return_value={})
         coordinator = BeszelDataUpdateCoordinator(
-            hass, api_client=api, config_entry=MockConfigEntry(domain=DOMAIN)
+            hass,
+            api_client=api,
+            config_entry=MockConfigEntry(domain=DOMAIN, options=ENABLED),
         )
         coordinator.data = {
             "healthy": {"network_probes": {"probe": {"stats": {"total_count": 5}}}}
@@ -282,7 +290,9 @@ class TestBeszelDataUpdateCoordinator:
             return_value=[container, {"id": "c2", "system": "removed"}]
         )
         coordinator = BeszelDataUpdateCoordinator(
-            hass, api_client=api, config_entry=MockConfigEntry(domain=DOMAIN)
+            hass,
+            api_client=api,
+            config_entry=MockConfigEntry(domain=DOMAIN, options=ENABLED),
         )
         data = await coordinator._async_update_data()
         assert data["healthy"]["containers"] == {"c1": container}
@@ -300,7 +310,7 @@ class TestBeszelDataUpdateCoordinator:
             await coordinator._async_update_data()
 
     async def test_disabled_containers_and_probes_are_not_fetched(self, hass):
-        """Disabled options skip their collections entirely."""
+        """Containers and probes are off by default and skip their collections."""
         api = FakeApiClient()
         api.async_get_network_monitors = AsyncMock(return_value=[])
         api.async_get_containers = AsyncMock(
@@ -309,10 +319,7 @@ class TestBeszelDataUpdateCoordinator:
         coordinator = BeszelDataUpdateCoordinator(
             hass,
             api_client=api,
-            config_entry=MockConfigEntry(
-                domain=DOMAIN,
-                options={CONF_CONTAINERS: False, CONF_NETWORK_PROBES: False},
-            ),
+            config_entry=MockConfigEntry(domain=DOMAIN),
         )
         data = await coordinator._async_update_data()
         assert data["healthy"]["containers"] == {}
