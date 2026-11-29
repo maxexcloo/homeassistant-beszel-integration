@@ -364,14 +364,18 @@ async def test_probe_device_is_discovered_updated_and_removable(hass, freezer):
         monitor.update(target="new.example.com", protocol="tcp", port=443)
         await coordinator.async_refresh()
         await hass.async_block_till_done()
-        assert "one new.example.com:443 (TCP)" in hass.states.get(entity_id).name
+        state = hass.states.get(entity_id)
+        assert "one example.com (ICMP)" in state.name
+        assert state.attributes["target"] == "new.example.com"
+        assert state.attributes["protocol"] == "tcp"
         entities.async_update_entity(entity_id, name="My Probe")
-        monitor["target"] = "other.example.com"
-        await coordinator.async_refresh()
+
+        assert await hass.config_entries.async_reload(entry.entry_id)
         await hass.async_block_till_done()
+        coordinator = entry.runtime_data
         assert hass.states.get(entity_id).name == "My Probe"
         assert (
-            "other.example.com:443 (TCP)" in entities.async_get(entity_id).original_name
+            "new.example.com:443 (TCP)" in entities.async_get(entity_id).original_name
         )
 
         api.async_get_latest_network_monitor_stats.side_effect = RuntimeError(
