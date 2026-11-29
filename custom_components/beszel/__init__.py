@@ -2,6 +2,7 @@
 
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import BeszelApiClient
@@ -34,9 +35,37 @@ async def async_setup_entry(hass, entry):
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     _async_remove_disabled_devices(hass, entry)
+    automatic_disk_entities = _automatic_disk_entities(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    _async_restore_automatic_entity_ids(hass, automatic_disk_entities)
 
     return True
+
+
+def _automatic_disk_entities(hass, entry):
+    """Return registry IDs of disk entities whose entity IDs are still automatic."""
+    registry = er.async_get(hass)
+    return [
+        registry_entry.id
+        for registry_entry in er.async_entries_for_config_entry(
+            registry, entry.entry_id
+        )
+        if "_smart_" in registry_entry.unique_id
+        and registry.async_regenerate_entity_id(registry_entry)
+        == registry_entry.entity_id
+    ]
+
+
+def _async_restore_automatic_entity_ids(hass, registry_ids):
+    """Follow disk name changes for entity IDs that were automatic before setup."""
+    registry = er.async_get(hass)
+    for registry_id in registry_ids:
+        registry_entry = registry.async_get(registry_id)
+        entity_id = registry.async_regenerate_entity_id(registry_entry)
+        if entity_id != registry_entry.entity_id:
+            registry.async_update_entity(
+                registry_entry.entity_id, new_entity_id=entity_id
+            )
 
 
 def _async_remove_disabled_devices(hass, entry):

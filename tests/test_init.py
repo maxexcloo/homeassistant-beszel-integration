@@ -493,3 +493,58 @@ async def test_renumbered_gpus_and_temperatures_are_removed(hass):
             "temperature_edge_9",
         }
         assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_disk_entities_keep_automatic_entity_ids(hass):
+    """Disks named by model and serial rename only IDs that were still automatic."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={"host": "http://beszel.local", "password": "password", "username": "u"},
+        version=4,
+    )
+    entry.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, f"{entry.entry_id}_system")},
+        name="Server",
+    )
+    registry = er.async_get(hass)
+    prefix = f"beszel_{entry.entry_id}_system_smart"
+    for disk_id in ("automatic", "custom"):
+        registry.async_get_or_create(
+            "sensor",
+            DOMAIN,
+            f"{prefix}_{disk_id}_temp",
+            config_entry=entry,
+            device_id=device.id,
+            has_entity_name=True,
+            object_id_base=f"/dev/{disk_id} Temperature",
+        )
+    registry.async_update_entity(
+        "sensor.server_dev_custom_temperature", new_entity_id="sensor.my_disk"
+    )
+    with patch("custom_components.beszel.BeszelApiClient", autospec=True) as api_class:
+        api = api_class.return_value
+        api.async_get_smart_devices.return_value = [
+            {
+                "id": disk_id,
+                "model": "WD40",
+                "serial": serial,
+                "system": "system",
+                "temp": 30,
+            }
+            for disk_id, serial in (("automatic", "S1234"), ("custom", "S5678"))
+        ]
+        api.async_get_system_details.return_value = {}
+        api.async_get_systems.return_value = [{"id": "system", "name": "Server"}]
+        api.async_get_latest_system_stats.return_value = {}
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert registry.async_get_entity_id(
+        "sensor", DOMAIN, f"{prefix}_automatic_temp"
+    ) == ("sensor.server_wd40_1234_temperature")
+    assert registry.async_get_entity_id("sensor", DOMAIN, f"{prefix}_custom_temp") == (
+        "sensor.my_disk"
+    )
+    assert hass.states.get("sensor.server_wd40_1234_temperature").state == "30.0"

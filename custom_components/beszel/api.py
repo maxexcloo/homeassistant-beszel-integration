@@ -7,7 +7,9 @@ from aiohttp import ClientResponseError, ClientTimeout
 from .const import (
     ATTR_SMART_CYCLES,
     ATTR_SMART_HOURS,
+    ATTR_SMART_MODEL,
     ATTR_SMART_NAME,
+    ATTR_SMART_SERIAL,
     ATTR_SMART_STATE,
     ATTR_SMART_TEMPERATURE,
 )
@@ -169,7 +171,9 @@ class BeszelApiClient:
             "system",
             ATTR_SMART_CYCLES,
             ATTR_SMART_HOURS,
+            ATTR_SMART_MODEL,
             ATTR_SMART_NAME,
+            ATTR_SMART_SERIAL,
             ATTR_SMART_STATE,
             ATTR_SMART_TEMPERATURE,
         )

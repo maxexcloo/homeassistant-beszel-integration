@@ -100,6 +100,8 @@ ATTR_PROBE_TOTAL_COUNT = "total_count"
 # Beszel smart_devices collection fields
 ATTR_SMART_CYCLES = "cycles"
 ATTR_SMART_HOURS = "hours"
+ATTR_SMART_MODEL = "model"
 ATTR_SMART_NAME = "name"
+ATTR_SMART_SERIAL = "serial"
 ATTR_SMART_STATE = "state"
 ATTR_SMART_TEMPERATURE = "temp"
