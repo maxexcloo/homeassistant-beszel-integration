@@ -18,9 +18,9 @@ from .const import (
     ATTR_PROBE_TOTAL_COUNT,
     MANUFACTURER,
 )
+from .data import as_number, probe_max_age
 from .entity import (
     BeszelEntity,
-    as_number,
     entity_unique_id,
     mapping,
     network_probes_identifier,
@@ -55,11 +55,6 @@ PROBE_SENSOR_DESCRIPTIONS = (
         state_class=SensorStateClass.MEASUREMENT,
     ),
 )
-
-
-def probe_max_age(interval):
-    """Return how many seconds a probe sample stays fresh for its interval."""
-    return max(300, (as_number(interval) or 0) + 120)
 
 
 def _probe_value(probe, key):

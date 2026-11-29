@@ -16,7 +16,8 @@ from .const import (
     ATTR_SMART_SERIAL,
     ATTR_SMART_TEMPERATURE,
 )
-from .entity import BeszelEntity, as_number, entity_unique_id
+from .data import as_number
+from .entity import BeszelEntity, entity_unique_id
 
 SMART_SENSOR_DESCRIPTIONS = (
     SensorEntityDescription(
