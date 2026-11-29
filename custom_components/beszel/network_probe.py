@@ -7,7 +7,6 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import PERCENTAGE, UnitOfTime
-from homeassistant.core import callback
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -127,16 +126,6 @@ class BeszelNetworkProbeSensor(BeszelEntity, SensorEntity):
             target = f"{target}:{probe.get('port')}"
         system = self.system_data.get("name", self._system_id)
         return f"{system} {target} ({str(protocol or '').upper()})"
-
-    @callback
-    def _handle_coordinator_update(self):
-        if probe := self.probe:
-            label = self._probe_label(probe)
-            if label != self._attr_translation_placeholders["probe"]:
-                self._attr_translation_placeholders["probe"] = label
-                # Home Assistant caches the translated name.
-                self.__dict__.pop("name", None)
-        super()._handle_coordinator_update()
 
     @property
     def probe(self):
