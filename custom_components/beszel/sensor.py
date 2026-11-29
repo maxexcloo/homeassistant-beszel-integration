@@ -229,13 +229,8 @@ def _temperature_value(system_data, key):
     return _rounded(temperatures.get(key), 1)
 
 
-def _standard_value(system_data, description):
-    """Return a value for a standard sensor description."""
-    if description.data_source == "status":
-        status = str(system_data.get("status")).lower()
-        return status if status in description.options else "unknown"
-
-    data = mapping(system_data.get(description.data_source))
+def _description_value(data, description):
+    """Apply the description's value function or its default conversion."""
     if description.value_fn:
         return description.value_fn(data)
     return _normalise_value(
@@ -243,16 +238,22 @@ def _standard_value(system_data, description):
     )
 
 
+def _standard_value(system_data, description):
+    """Return a value for a standard sensor description."""
+    if description.data_source == "status":
+        status = str(system_data.get("status")).lower()
+        return status if status in description.options else "unknown"
+
+    return _description_value(
+        mapping(system_data.get(description.data_source)), description
+    )
+
+
 def _nested_value(system_data, parent_key, item_key, description):
     """Return a value from a nested Beszel statistics mapping."""
     stats = mapping(system_data.get("stats"))
     parent = mapping(stats.get(parent_key))
-    item = mapping(parent.get(item_key))
-    if description.value_fn:
-        return description.value_fn(item)
-    return _normalise_value(
-        item.get(description.key), description.native_unit_of_measurement
-    )
+    return _description_value(mapping(parent.get(item_key)), description)
 
 
 INFO_SENSOR_DESCRIPTIONS = (
