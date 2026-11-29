@@ -395,8 +395,8 @@ async def test_probe_device_is_discovered_updated_and_removable(hass, freezer):
         assert not coordinator._listeners
 
 
-async def test_renumbered_gpus_and_temperatures_are_removed(hass):
-    """Remove replaced GPU and suffixed temperature entities only from fresh reports."""
+async def test_missing_hardware_readings_keep_registry_entries(hass):
+    """Keep hardware registry entries while discovering new measurements."""
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="Beszel",
@@ -411,7 +411,7 @@ async def test_renumbered_gpus_and_temperatures_are_removed(hass):
     registry = er.async_get(hass)
     prefix = f"beszel_{entry.entry_id}_system"
 
-    def stats(gpu_key, suffix, temperatures=True):
+    def stats(gpu_key, suffix):
         return {
             "system": {
                 "created": dt_util.utcnow().isoformat(),
@@ -425,9 +425,7 @@ async def test_renumbered_gpus_and_temperatures_are_removed(hass):
                         "edge": 50,
                         f"edge_{suffix}": 51,
                         f"GPU {gpu_key}": 52,
-                    }
-                    if temperatures
-                    else {},
+                    },
                 },
             }
         }
@@ -461,37 +459,31 @@ async def test_renumbered_gpus_and_temperatures_are_removed(hass):
             "temperature_edge_7",
         }
 
+        gpu_entity_id = registry.async_get_entity_id(
+            "sensor", DOMAIN, f"{prefix}_stats_g_1_u"
+        )
+        registry.async_update_entity(gpu_entity_id, name="Main GPU")
+        original_gpu = registry.async_get(gpu_entity_id)
         initial = unique_ids()
-        api.async_get_systems.return_value = [
-            {"id": "system", "name": "Server", "status": "down"}
-        ]
+
+        partial = stats("1", 7)
+        del partial["system"]["stats"]["g"]["1"]
+        del partial["system"]["stats"]["t"]["edge_7"]
+        api.async_get_latest_system_stats.return_value = partial
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+        assert unique_ids() == initial
+        assert registry.async_get(gpu_entity_id) == original_gpu
+
         api.async_get_latest_system_stats.return_value = stats("2", 9)
         await coordinator.async_refresh()
         await hass.async_block_till_done()
-        assert initial <= unique_ids()
-
-        api.async_get_systems.return_value = [
-            {"id": "system", "name": "Server", "status": "up"}
-        ]
-        api.async_get_latest_system_stats.return_value = stats("2", 9, False)
-        await coordinator.async_refresh()
-        await hass.async_block_till_done()
-        assert "stats_g_1_u" not in unique_ids()
-        assert {"temperature_GPU 1", "temperature_edge_7"} <= unique_ids()
-
-        stats_2 = stats("2", 9)
-        del stats_2["system"]["stats"]["t"]["acpitz"]
-        api.async_get_latest_system_stats.return_value = stats_2
-        await coordinator.async_refresh()
-        await hass.async_block_till_done()
-        assert unique_ids() == {
+        assert unique_ids() == initial | {
             "stats_g_2_u",
-            "stats_g_x_u",
             "temperature_GPU 2",
-            "temperature_acpitz",
-            "temperature_edge",
             "temperature_edge_9",
         }
+        assert registry.async_get(gpu_entity_id) == original_gpu
         assert await hass.config_entries.async_unload(entry.entry_id)
 
 
