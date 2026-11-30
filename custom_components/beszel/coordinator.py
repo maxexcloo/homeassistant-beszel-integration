@@ -77,13 +77,14 @@ class BeszelDataUpdateCoordinator(DataUpdateCoordinator):
 
     async def _async_update_data(self):
         """Fetch data from API endpoint."""
-        systems = []
+        scope = f"Beszel Hub {self.api_client.host}"
         try:
             systems = await self.api_client.async_get_systems()
             if not systems:
                 _LOGGER.info("No systems found on Beszel Hub %s", self.api_client.host)
                 return {}
 
+            scope = f"{scope} for systems {_system_names(systems)}"
             containers, details, probes, smart_devices, records = await asyncio.gather(
                 self._fetch_containers(systems),
                 self._fetch_system_details(systems),
@@ -122,16 +123,11 @@ class BeszelDataUpdateCoordinator(DataUpdateCoordinator):
             return all_system_data
 
         except BeszelApiAuthError as err:
-            scope = f"Beszel Hub {self.api_client.host}"
-            if systems:
-                scope = f"{scope} for systems {_system_names(systems)}"
             raise ConfigEntryAuthFailed(
                 f"Authentication failed for {scope}: {err}"
             ) from err
         except Exception as err:
-            raise UpdateFailed(
-                f"Error communicating with Beszel Hub {self.api_client.host}: {err}"
-            ) from err
+            raise UpdateFailed(f"Error communicating with {scope}: {err}") from err
 
     async def _fetch_containers(self, systems):
         """Fetch container reports, reusing the cached reports on failure."""

@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -231,6 +232,20 @@ class TestBeszelDataUpdateCoordinator:
         )
         with pytest.raises(
             ConfigEntryAuthFailed, match=r"beszel\.local for systems Server \(system\)"
+        ):
+            await coordinator._async_update_data()
+
+    async def test_unexpected_update_failure_identifies_hub_and_systems(self, hass):
+        """Include discovered systems when reporting an unexpected update failure."""
+        api = FakeApiClient()
+        api.async_get_containers = AsyncMock(return_value=[{"system": "healthy"}])
+        coordinator = BeszelDataUpdateCoordinator(
+            hass,
+            api_client=api,
+            config_entry=MockConfigEntry(domain=DOMAIN, options=ENABLED),
+        )
+        with pytest.raises(
+            UpdateFailed, match=r"beszel\.local for systems Healthy \(healthy\)"
         ):
             await coordinator._async_update_data()
 
