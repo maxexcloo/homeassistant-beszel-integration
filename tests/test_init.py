@@ -98,7 +98,7 @@ async def test_integration_setup_update_and_unload(hass, freezer):
         assert state("temperature_cpu").attributes["device_class"] == "temperature"
         assert state("temperature_cpu_thermal").state == "46.0"
         assert state("stats_battery_state").state == "charging"
-        assert state("stats_efs_data_d").state == "107.37"
+        assert state("stats_efs_data_d").state == "107.3741824"
         assert state("stats_g_0_u").state == "25.0"
         assert state("info_os").state == "Linux"
         assert state("info_u").state == "90"
@@ -129,7 +129,7 @@ async def test_integration_setup_update_and_unload(hass, freezer):
 
         diagnostics = await async_get_config_entry_diagnostics(hass, entry)
         assert diagnostics["config_entry"]["data"] == {
-            "host": "http://beszel.local",
+            "host": "**REDACTED**",
             "password": "**REDACTED**",
             "username": "**REDACTED**",
         }
@@ -142,6 +142,7 @@ async def test_integration_setup_update_and_unload(hass, freezer):
             "hours": 120,
             "id": "disk",
             "name": "nvme0",
+            "serial": "test-serial",
             "state": "PASSED",
             "system": "system",
             "temp": 37,
@@ -155,7 +156,11 @@ async def test_integration_setup_update_and_unload(hass, freezer):
         }
         await coordinator.async_refresh()
         await hass.async_block_till_done()
-        assert state("stats_nr").state == "1.57"
+        assert state("stats_nr").state == "1.572864"
+        diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+        assert diagnostics["systems"]["system"]["smart_devices"]["disk"]["serial"] == (
+            "**REDACTED**"
+        )
         for minutes, expected in ((1, "0.0"), (5, "0.3"), (15, "0.15")):
             load = state(f"stats_load_average_{minutes}m")
             assert load.state == expected
@@ -201,7 +206,7 @@ async def test_integration_setup_update_and_unload(hass, freezer):
         disk["state"] = "FAILED"
         await coordinator.async_refresh()
         await hass.async_block_till_done()
-        assert state("stats_nr").state == "1.57"
+        assert state("stats_nr").state == "1.572864"
         assert state("smart_disk_state", "binary_sensor").state == "on"
         cached = coordinator.data["system"]["stats"]
         freezer.tick(301)

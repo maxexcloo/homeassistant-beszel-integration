@@ -177,13 +177,38 @@ async def test_expired_token_logs_in_again(client, aioclient_mock):
 
     async def expire_once(method, url, data):
         return AiohttpClientMockResponse(
-            method, url, status=next(responses), json={"items": []}
+            method, url, status=next(responses), json={"items": [{"id": "system"}]}
         )
 
     aioclient_mock.post(SUPERUSERS, json={"token": "token"})
     aioclient_mock.get(records_url("systems"), side_effect=expire_once)
-    assert await client.async_get_systems() == []
+    assert await client.async_get_systems() == [{"id": "system"}]
     assert sum(call[0].lower() == "post" for call in aioclient_mock.mock_calls) == 2
+
+
+@pytest.mark.parametrize("expired", [False, True])
+async def test_empty_systems_response_checks_user_session(
+    client, aioclient_mock, expired
+):
+    """An empty list can come from a valid account or an expired token."""
+    aioclient_mock.post(SUPERUSERS, status=HTTPStatus.BAD_REQUEST)
+    aioclient_mock.post(USERS, json={"token": "user-token"})
+    aioclient_mock.post(
+        f"{HOST}/api/collections/users/auth-refresh",
+        status=HTTPStatus.UNAUTHORIZED if expired else HTTPStatus.OK,
+        json={"token": "refreshed-token"},
+    )
+    expected = [{"id": "system"}] if expired else []
+    lists = iter([[], expected])
+
+    async def list_systems(method, url, data):
+        return AiohttpClientMockResponse(method, url, json={"items": next(lists)})
+
+    aioclient_mock.get(records_url("systems"), side_effect=list_systems)
+    assert await client.async_get_systems() == expected
+    assert sum(str(call[1]) == USERS for call in aioclient_mock.mock_calls) == (
+        2 if expired else 1
+    )
 
 
 async def test_parallel_requests_share_token_refresh(client, aioclient_mock):

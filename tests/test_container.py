@@ -58,9 +58,9 @@ async def test_container_sensors_report_converted_values(hass, coordinator):
     updated = sensors.pop("updated").native_value
     assert abs(dt_util.utcnow() - updated) < timedelta(seconds=5)
     assert {key: sensor.native_value for key, sensor in sensors.items()} == {
-        "cpu": 1.23,
+        "cpu": 1.234,
         "health": "healthy",
-        "memory": 104.86,
+        "memory": 104.8576,
         "net": 2.5,
     }
     assert sensors["cpu"].unique_id == "beszel_entry_system_container_abc_cpu"
