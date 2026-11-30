@@ -29,10 +29,10 @@ class TestBeszelSensor:
         }
         for suffix in ["m", "efs_data_d"]:
             sensor = by_id["beszel_entry_system_stats_" + suffix]
-            assert sensor.native_value == 1.07
+            assert sensor.native_value == 1.073741824
             assert sensor.native_unit_of_measurement == UnitOfInformation.GIGABYTES
         gpu = by_id["beszel_entry_system_stats_g_0_mt"]
-        assert gpu.native_value == 1.05
+        assert gpu.native_value == 1.048576
         assert gpu.native_unit_of_measurement == UnitOfInformation.MEGABYTES
         stats["m"] = None
         stats["g"]["0"]["mt"] = None
@@ -78,7 +78,7 @@ class TestBeszelSensor:
         [
             (
                 {"efs": {"data": {"rb": 1048576, "wb": 524288}}},
-                {"efs_data_r": 1.05, "efs_data_w": 0.52},
+                {"efs_data_r": 1.048576, "efs_data_w": 0.524288},
             ),
             (
                 {"efs": {"data": {"rb": 0, "wb": 0, "r": 1, "w": 2}}},
@@ -86,8 +86,9 @@ class TestBeszelSensor:
             ),
             (
                 {"b": [2097152, 1048576], "dio": [524288, 262144]},
-                {"ns": 2.1, "nr": 1.05, "dr": 0.52, "dw": 0.26},
+                {"ns": 2.097152, "nr": 1.048576, "dr": 0.524288, "dw": 0.262144},
             ),
+            ({"b": [0, 1000]}, {"ns": 0, "nr": 0.001}),
         ],
     )
     def test_data_rates_read_byte_counters(self, stats, expected):
@@ -171,7 +172,7 @@ class TestBeszelSensor:
         filesystem = by_id["beszel_entry_system_stats_efs_data_d"]
         gpu = by_id["beszel_entry_system_stats_g_0_u"]
         fallback_gpu = by_id["beszel_entry_system_stats_g_1_u"]
-        assert filesystem.native_value == 107.37
+        assert filesystem.native_value == pytest.approx(107.3741824)
         assert filesystem.translation_placeholders == {"filesystem": "data"}
         assert gpu.native_value == 25
         assert gpu.translation_placeholders == {"gpu": "Graphics"}

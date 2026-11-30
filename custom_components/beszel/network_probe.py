@@ -64,7 +64,7 @@ def _probe_value(probe, key):
     if total is None or total <= 0 or successes is None or not 0 <= successes <= total:
         return None
     if key == "packet_loss":
-        return round(100 * (total - successes) / total, 2)
+        return 100 * (total - successes) / total
     if successes == 0:
         return None
     value = as_number(stats.get(ATTR_PROBE_RES_SUM if key == "response_time" else key))
@@ -72,7 +72,7 @@ def _probe_value(probe, key):
         return None
     if key == "response_time":
         value /= successes
-    return round(value / 1000, 3)
+    return value / 1000
 
 
 def _probe_unique_id(coordinator, system_id, monitor_id, description):

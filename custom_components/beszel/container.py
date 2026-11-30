@@ -91,13 +91,13 @@ def _container_value(container, key):
         return HEALTH_STATES[int(value)] if value < len(HEALTH_STATES) else None
     if key == ATTR_CONTAINER_MEMORY:
         # Beszel reports binary megabytes.
-        return round(value * 1024**2 / 1_000_000, 2)
+        return value * 1024**2 / 1_000_000
     if key == ATTR_CONTAINER_NET:
         # Beszel reports combined sent and received bytes per second.
-        return round(value / 1_000_000, 2)
+        return value / 1_000_000
     if key == ATTR_CONTAINER_UPDATED:
         return dt_util.utc_from_timestamp(value / 1000) if value else None
-    return round(value, 2)
+    return value
 
 
 def _container_unique_id(coordinator, system_id, container_id, description):

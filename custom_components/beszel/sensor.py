@@ -111,18 +111,12 @@ _BATTERY_STATES = {
     5: "idle",
 }
 
-# Percentages are rounded; Beszel's binary capacities keep the existing decimal units.
+# Beszel's binary capacities keep the existing decimal units.
 _UNIT_SCALES = {
     PERCENTAGE: 1,
     UnitOfInformation.GIGABYTES: 1024**3 / 1_000_000_000,
     UnitOfInformation.MEGABYTES: 1024**2 / 1_000_000,
 }
-
-
-def _rounded(value, precision=2):
-    """Return a rounded number, or None for a missing or malformed value."""
-    number = as_number(value)
-    return None if number is None else round(number, precision)
 
 
 def _array_item(data, key, index):
@@ -136,7 +130,7 @@ def _array_item(data, key, index):
 def _megabytes_per_second(value):
     """Return MB/s from a Beszel byte rate."""
     number = as_number(value)
-    return None if number is None else round(number / 1_000_000, 2)
+    return None if number is None else number / 1_000_000
 
 
 def _has_battery(data):
@@ -152,7 +146,7 @@ def _has_battery(data):
 def _battery_percent(data):
     """Return the Beszel battery percentage."""
     value = as_number(_array_item(data, ATTR_BATTERY, 0))
-    return round(value) if value is not None and _has_battery(data) else None
+    return value if _has_battery(data) else None
 
 
 def _battery_state(data):
@@ -169,7 +163,7 @@ def _used_percent(data, total_key, used_key):
     used = as_number(data.get(used_key))
     if total is None or used is None:
         return None
-    return round(used / total * 100, 2) if total else 0
+    return used / total * 100 if total else 0
 
 
 def _normalise_value(value, native_unit):
@@ -177,7 +171,7 @@ def _normalise_value(value, native_unit):
     if native_unit not in _UNIT_SCALES:
         return value
     number = as_number(value)
-    return None if number is None else round(number * _UNIT_SCALES[native_unit], 2)
+    return None if number is None else number * _UNIT_SCALES[native_unit]
 
 
 def _uptime_value(data):
@@ -226,7 +220,7 @@ def _has_fresh_stats(system_data):
 def _temperature_value(system_data, key):
     """Return a Beszel temperature in degrees Celsius."""
     temperatures = mapping(mapping(system_data.get("stats")).get(ATTR_TEMPERATURES))
-    return _rounded(temperatures.get(key), 1)
+    return as_number(temperatures.get(key))
 
 
 def _description_value(data, description):
@@ -289,7 +283,7 @@ INFO_SENSOR_DESCRIPTIONS = (
         device_class=SensorDeviceClass.TEMPERATURE,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _rounded(data.get(ATTR_DASHBOARD_TEMPERATURE), 1),
+        value_fn=lambda data: as_number(data.get(ATTR_DASHBOARD_TEMPERATURE)),
     ),
     BeszelSensorDescription(
         key="failed_services",
@@ -377,7 +371,7 @@ STATS_SENSOR_DESCRIPTIONS = (
         translation_key="disk_io_utilisation",
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _rounded(_array_item(data, ATTR_DISK_IO_STATS, 2)),
+        value_fn=lambda data: as_number(_array_item(data, ATTR_DISK_IO_STATS, 2)),
     ),
     BeszelSensorDescription(
         key="disk_read_await_ms",
@@ -385,7 +379,7 @@ STATS_SENSOR_DESCRIPTIONS = (
         device_class=SensorDeviceClass.DURATION,
         native_unit_of_measurement=UnitOfTime.MILLISECONDS,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _rounded(_array_item(data, ATTR_DISK_IO_STATS, 3)),
+        value_fn=lambda data: as_number(_array_item(data, ATTR_DISK_IO_STATS, 3)),
     ),
     BeszelSensorDescription(
         key=ATTR_DISK_READ_PS_MB,
@@ -400,7 +394,7 @@ STATS_SENSOR_DESCRIPTIONS = (
         translation_key="disk_read_time",
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _rounded(_array_item(data, ATTR_DISK_IO_STATS, 0)),
+        value_fn=lambda data: as_number(_array_item(data, ATTR_DISK_IO_STATS, 0)),
     ),
     BeszelSensorDescription(
         key=ATTR_DISK_TOTAL_GB,
@@ -428,7 +422,7 @@ STATS_SENSOR_DESCRIPTIONS = (
         translation_key="disk_weighted_io",
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _rounded(_array_item(data, ATTR_DISK_IO_STATS, 5)),
+        value_fn=lambda data: as_number(_array_item(data, ATTR_DISK_IO_STATS, 5)),
     ),
     BeszelSensorDescription(
         key="disk_write_await_ms",
@@ -436,7 +430,7 @@ STATS_SENSOR_DESCRIPTIONS = (
         device_class=SensorDeviceClass.DURATION,
         native_unit_of_measurement=UnitOfTime.MILLISECONDS,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _rounded(_array_item(data, ATTR_DISK_IO_STATS, 4)),
+        value_fn=lambda data: as_number(_array_item(data, ATTR_DISK_IO_STATS, 4)),
     ),
     BeszelSensorDescription(
         key=ATTR_DISK_WRITE_PS_MB,
@@ -451,7 +445,7 @@ STATS_SENSOR_DESCRIPTIONS = (
         translation_key="disk_write_time",
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _rounded(_array_item(data, ATTR_DISK_IO_STATS, 1)),
+        value_fn=lambda data: as_number(_array_item(data, ATTR_DISK_IO_STATS, 1)),
     ),
     *(
         BeszelSensorDescription(
@@ -558,7 +552,7 @@ EXTRA_FS_SENSOR_DESCRIPTIONS = (
         translation_key="filesystem_io_utilisation",
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _rounded(_array_item(data, ATTR_FS_DISK_IO_STATS, 2)),
+        value_fn=lambda data: as_number(_array_item(data, ATTR_FS_DISK_IO_STATS, 2)),
     ),
     BeszelSensorDescription(
         key="read_await_ms",
@@ -566,7 +560,7 @@ EXTRA_FS_SENSOR_DESCRIPTIONS = (
         device_class=SensorDeviceClass.DURATION,
         native_unit_of_measurement=UnitOfTime.MILLISECONDS,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _rounded(_array_item(data, ATTR_FS_DISK_IO_STATS, 3)),
+        value_fn=lambda data: as_number(_array_item(data, ATTR_FS_DISK_IO_STATS, 3)),
     ),
     BeszelSensorDescription(
         key=ATTR_FS_DISK_READ_PS_MB,
@@ -581,7 +575,7 @@ EXTRA_FS_SENSOR_DESCRIPTIONS = (
         translation_key="filesystem_read_time",
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _rounded(_array_item(data, ATTR_FS_DISK_IO_STATS, 0)),
+        value_fn=lambda data: as_number(_array_item(data, ATTR_FS_DISK_IO_STATS, 0)),
     ),
     BeszelSensorDescription(
         key=ATTR_FS_DISK_TOTAL_GB,
@@ -611,7 +605,7 @@ EXTRA_FS_SENSOR_DESCRIPTIONS = (
         translation_key="filesystem_weighted_io",
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _rounded(_array_item(data, ATTR_FS_DISK_IO_STATS, 5)),
+        value_fn=lambda data: as_number(_array_item(data, ATTR_FS_DISK_IO_STATS, 5)),
     ),
     BeszelSensorDescription(
         key="write_await_ms",
@@ -619,7 +613,7 @@ EXTRA_FS_SENSOR_DESCRIPTIONS = (
         device_class=SensorDeviceClass.DURATION,
         native_unit_of_measurement=UnitOfTime.MILLISECONDS,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _rounded(_array_item(data, ATTR_FS_DISK_IO_STATS, 4)),
+        value_fn=lambda data: as_number(_array_item(data, ATTR_FS_DISK_IO_STATS, 4)),
     ),
     BeszelSensorDescription(
         key=ATTR_FS_DISK_WRITE_PS_MB,
@@ -634,7 +628,7 @@ EXTRA_FS_SENSOR_DESCRIPTIONS = (
         translation_key="filesystem_write_time",
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _rounded(_array_item(data, ATTR_FS_DISK_IO_STATS, 1)),
+        value_fn=lambda data: as_number(_array_item(data, ATTR_FS_DISK_IO_STATS, 1)),
     ),
 )
 

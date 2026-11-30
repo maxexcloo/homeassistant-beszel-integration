@@ -40,6 +40,7 @@ class BeszelApiClient:
     def __init__(self, session, host, username, password):
         """Initialise the API client."""
         self._auth_lock = Lock()
+        self._auth_collection = None
         self._host = normalise_host(host)
         self._password = password
         self._session = session
@@ -63,6 +64,7 @@ class BeszelApiClient:
                 ) as response:
                     response.raise_for_status()
                     self._token = (await response.json())["token"]
+                    self._auth_collection = collection
                 return
             except ClientResponseError as err:
                 if err.status not in (400, 401, 403, 404):
@@ -154,7 +156,29 @@ class BeszelApiClient:
 
     async def async_get_systems(self):
         """Fetch all systems from the Beszel Hub."""
-        return await self._async_list("systems", {"sort": "-status,name"})
+        params = {"sort": "-status,name"}
+        systems = await self._async_list("systems", params)
+        if systems:
+            return systems
+
+        # PocketBase applies list rules anonymously when the token has expired.
+        async with self._auth_lock:
+            try:
+                async with self._session.post(
+                    f"{self._host}/api/collections/{self._auth_collection}/auth-refresh",
+                    headers={"Authorization": self._token},
+                    timeout=TIMEOUT,
+                ) as response:
+                    response.raise_for_status()
+                    self._token = (await response.json())["token"]
+            except ClientResponseError as err:
+                if err.status != 401:
+                    raise
+                await self.async_authenticate()
+            else:
+                return systems
+
+        return await self._async_list("systems", params)
 
     async def async_get_containers(self):
         """Fetch container records, treating Hubs without containers as having none."""
