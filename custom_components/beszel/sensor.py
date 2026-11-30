@@ -205,18 +205,6 @@ def _temperature_name(key):
     )
 
 
-def _has_fresh_stats(system_data):
-    """Return whether an online system's statistics are recent enough to show."""
-    created = system_data.get("stats_created")
-    timestamp = dt_util.parse_datetime(created) if isinstance(created, str) else None
-    return (
-        str(system_data.get("status")).lower() == "up"
-        and timestamp is not None
-        and timestamp.tzinfo is not None
-        and timedelta(0) <= dt_util.utcnow() - timestamp <= STATS_MAX_AGE
-    )
-
-
 def _temperature_value(system_data, key):
     """Return a Beszel temperature in degrees Celsius."""
     temperatures = mapping(mapping(system_data.get("stats")).get(ATTR_TEMPERATURES))
@@ -818,7 +806,16 @@ class BeszelCoordinatorSensor(BeszelEntity, SensorEntity):
             return False
         if self.entity_description.data_source != "stats":
             return True
-        return _has_fresh_stats(self.system_data)
+        created = self.system_data.get("stats_created")
+        timestamp = (
+            dt_util.parse_datetime(created) if isinstance(created, str) else None
+        )
+        return (
+            self.is_up
+            and timestamp is not None
+            and timestamp.tzinfo is not None
+            and timedelta(0) <= dt_util.utcnow() - timestamp <= STATS_MAX_AGE
+        )
 
 
 class BeszelNestedSensor(BeszelCoordinatorSensor):
