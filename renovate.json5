@@ -4,12 +4,4 @@
     "github>maxexcloo/dotfiles//renovate/default.json5",
     "github>maxexcloo/dotfiles//renovate/home-assistant.json5",
   ],
-  packageRules: [
-    {
-      groupName: "Home Assistant",
-      matchDepNames: ["homeassistant", "pytest-homeassistant"],
-      minimumGroupSize: 3,
-      separateMajorMinor: false,
-    },
-  ],
 }
