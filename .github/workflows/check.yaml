@@ -26,6 +26,7 @@ jobs:
       - name: Set Up Shared Tools & Tasks
         uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
+          # Renovate requires Node 24.
           tools: actionlint node@24 npm:renovate oxfmt ruff uv
       - name: Run Checks
         run: mise run check
