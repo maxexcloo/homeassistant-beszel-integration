@@ -1,2 +1,1 @@
-homeassistant==2026.10.4
-pytest-homeassistant-custom-component==0.13.375
+pytest-homeassistant==2026.11.3
