@@ -6,7 +6,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.beszel import async_remove_config_entry_device
 from custom_components.beszel.const import CONF_CONTAINERS, CONF_NETWORK_PROBES, DOMAIN
@@ -378,7 +378,7 @@ async def test_probe_device_is_discovered_updated_and_removable(hass, freezer):
         assert await hass.config_entries.async_reload(entry.entry_id)
         await hass.async_block_till_done()
         coordinator = entry.runtime_data
-        assert hass.states.get(entity_id).name == "My Probe"
+        assert entities.async_get(entity_id).name == "My Probe"
         assert (
             "new.example.com:443 (TCP)" in entities.async_get(entity_id).original_name
         )
