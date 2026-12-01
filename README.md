@@ -18,7 +18,7 @@ Requires Home Assistant 2026.11.3 or newer and Beszel 0.18.0 or newer.
 From a checkout of this repository, copy the integration into your Home Assistant
 configuration directory:
 
-```bash
+```sh
 mkdir -p /config/custom_components/beszel
 cp -R custom_components/beszel/. /config/custom_components/beszel/
 ```
@@ -45,7 +45,7 @@ Install the
 [shared Mise configuration](https://github.com/maxexcloo/dotfiles#shared-tools--tasks),
 then run the checks from the repository root:
 
-```bash
+```sh
 mise run check
 ```
 
