@@ -9,7 +9,12 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.beszel import async_remove_config_entry_device
-from custom_components.beszel.const import CONF_CONTAINERS, CONF_NETWORK_PROBES, DOMAIN
+from custom_components.beszel.const import (
+    CONF_CONTAINERS,
+    CONF_NETWORK_PROBES,
+    CONF_UPDATE_INTERVAL,
+    DOMAIN,
+)
 from custom_components.beszel.diagnostics import async_get_config_entry_diagnostics
 
 
@@ -82,8 +87,16 @@ async def test_integration_setup_update_and_unload(hass, freezer):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
         coordinator = entry.runtime_data
-        assert entry.version == 4
+        assert entry.version == 5
+        assert entry.minor_version == 2
+        # The Hub-wide switches seed the subentry and stay for the first refresh.
         assert entry.options == {CONF_CONTAINERS: True, CONF_NETWORK_PROBES: True}
+        subentry = next(iter(entry.subentries.values()))
+        assert subentry.data == {
+            CONF_CONTAINERS: True,
+            CONF_NETWORK_PROBES: True,
+            CONF_UPDATE_INTERVAL: 1,
+        }
 
         def state(suffix, platform="sensor"):
             entity_id = registry.async_get_entity_id(
