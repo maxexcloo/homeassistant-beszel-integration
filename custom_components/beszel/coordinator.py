@@ -3,6 +3,7 @@
 import asyncio
 import logging
 from datetime import timedelta
+from functools import partial
 
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -149,17 +150,10 @@ class BeszelDataUpdateCoordinator(DataUpdateCoordinator):
             .get("network_probes", {})
             for system in systems
         }
-        try:
-            monitors = await self.api_client.async_get_network_monitors()
-        except BeszelApiAuthError:
-            raise
-        except Exception as err:  # noqa: BLE001 - probes are best-effort
-            _LOGGER.warning(
-                "Error fetching network monitors from Beszel Hub %s for systems %s: %s",
-                self.api_client.host,
-                _system_names(systems),
-                err,
-            )
+        monitors = await self._fetch_optional(
+            systems, self.api_client.async_get_network_monitors, "network monitors"
+        )
+        if monitors is None:
             return cached
 
         monitors = [monitor for monitor in monitors if monitor.get("system") in cached]
@@ -168,20 +162,12 @@ class BeszelDataUpdateCoordinator(DataUpdateCoordinator):
         # Older samples would be unavailable, so fetch only those still fresh enough.
         max_age = max(probe_max_age(monitor.get("interval")) for monitor in monitors)
         since = (dt_util.utcnow().timestamp() - max_age) * 1000
-        try:
-            records = await self.api_client.async_get_latest_network_monitor_stats(
-                since
-            )
-        except BeszelApiAuthError:
-            raise
-        except Exception as err:  # noqa: BLE001 - probes are best-effort
-            _LOGGER.warning(
-                "Error fetching network probe statistics from Beszel Hub %s "
-                "for systems %s: %s",
-                self.api_client.host,
-                _system_names(systems),
-                err,
-            )
+        records = await self._fetch_optional(
+            systems,
+            partial(self.api_client.async_get_latest_network_monitor_stats, since),
+            "network probe statistics",
+        )
+        if records is None:
             records = {
                 monitor["id"]: cached[monitor["system"]]
                 .get(monitor["id"], {})
@@ -198,33 +184,17 @@ class BeszelDataUpdateCoordinator(DataUpdateCoordinator):
 
     async def _fetch_system_details(self, systems):
         """Fetch static system details, reusing the last details on failure."""
-        try:
-            self._details = await self.api_client.async_get_system_details()
-        except BeszelApiAuthError:
-            raise
-        except Exception as err:  # noqa: BLE001 - details are best-effort
-            _LOGGER.warning(
-                "Error fetching system details from Beszel Hub %s for systems %s: %s",
-                self.api_client.host,
-                _system_names(systems),
-                err,
-            )
+        details = await self._fetch_optional(
+            systems, self.api_client.async_get_system_details, "system details"
+        )
+        if details is not None:
+            self._details = details
         return self._details
 
     async def _fetch_grouped_records(self, systems, fetch, cache_key, label):
         """Group optional records by system and keep the cache on request failure."""
-        try:
-            records = await fetch()
-        except BeszelApiAuthError:
-            raise
-        except Exception as err:  # noqa: BLE001 - these collections are best-effort
-            _LOGGER.warning(
-                "Error fetching %s from Beszel Hub %s for systems %s: %s",
-                label,
-                self.api_client.host,
-                _system_names(systems),
-                err,
-            )
+        records = await self._fetch_optional(systems, fetch, label)
+        if records is None:
             return {
                 system_id: system.get(cache_key, {})
                 for system_id, system in (self.data or {}).items()
@@ -233,6 +203,22 @@ class BeszelDataUpdateCoordinator(DataUpdateCoordinator):
         for record in records:
             grouped.setdefault(record["system"], {})[record["id"]] = record
         return grouped
+
+    async def _fetch_optional(self, systems, fetch, label):
+        """Return optional Hub data, or None after logging a non-auth failure."""
+        try:
+            return await fetch()
+        except BeszelApiAuthError:
+            raise
+        except Exception as err:  # noqa: BLE001 - optional data keeps its cache
+            _LOGGER.warning(
+                "Error fetching %s from Beszel Hub %s for systems %s: %s",
+                label,
+                self.api_client.host,
+                _system_names(systems),
+                err,
+            )
+            return None
 
     async def _fetch_system_stats(self, systems):
         """Fetch fresh statistics records, returning None on a partial failure."""
