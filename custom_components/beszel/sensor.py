@@ -1,5 +1,4 @@
 """Sensor platform for Beszel."""
-
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
@@ -79,6 +78,7 @@ from .container import container_details, create_container_sensors
 from .data import as_number
 from .entity import (
     BeszelEntity,
+    async_add_entities_by_system,
     container_identifier,
     device_details,
     device_identifier,
@@ -92,7 +92,6 @@ from .smart import create_smart_sensors
 
 ValueFunction = Callable[[dict[str, Any]], Any]
 
-
 @dataclass(frozen=True, kw_only=True)
 class BeszelSensorDescription(SensorEntityDescription):
     """Describe a Beszel sensor."""
@@ -100,7 +99,6 @@ class BeszelSensorDescription(SensorEntityDescription):
     data_source: str = "stats"
     entity_registry_enabled_default: bool = False
     value_fn: ValueFunction | None = None
-
 
 _BATTERY_STATES = {
     0: "unknown",
@@ -118,7 +116,6 @@ _UNIT_SCALES = {
     UnitOfInformation.MEGABYTES: 1024**2 / 1_000_000,
 }
 
-
 def _array_item(data, key, index):
     """Return an item from a Beszel array metric."""
     values = data.get(key)
@@ -126,12 +123,10 @@ def _array_item(data, key, index):
         return values[index]
     return None
 
-
 def _megabytes_per_second(value):
     """Return MB/s from a Beszel byte rate."""
     number = as_number(value)
     return None if number is None else number / 1_000_000
-
 
 def _has_battery(data):
     """Return whether Beszel reports a battery."""
@@ -142,12 +137,10 @@ def _has_battery(data):
         and list(values[:2]) != [0, 0]
     )
 
-
 def _battery_percent(data):
     """Return the Beszel battery percentage."""
     value = as_number(_array_item(data, ATTR_BATTERY, 0))
     return value if _has_battery(data) else None
-
 
 def _battery_state(data):
     """Return the Beszel battery charge state."""
@@ -155,7 +148,6 @@ def _battery_state(data):
     if value is None or not _has_battery(data):
         return None
     return _BATTERY_STATES.get(round(value), _BATTERY_STATES[0])
-
 
 def _used_percent(data, total_key, used_key):
     """Return a percentage only when both source values are reported."""
@@ -165,7 +157,6 @@ def _used_percent(data, total_key, used_key):
         return None
     return used / total * 100 if total else 0
 
-
 def _normalise_value(value, native_unit):
     """Normalise values whose Home Assistant representation is constrained."""
     if native_unit not in _UNIT_SCALES:
@@ -173,14 +164,12 @@ def _normalise_value(value, native_unit):
     number = as_number(value)
     return None if number is None else number * _UNIT_SCALES[native_unit]
 
-
 def _uptime_value(data):
     """Return a valid duration from a Beszel uptime value."""
     seconds = as_number(data.get(ATTR_UPTIME))
     if seconds is None or seconds < 0:
         return None
     return int(seconds) if seconds.is_integer() else seconds
-
 
 # Words in Beszel temperature keys that have established capitalisation.
 _TEMPERATURE_WORDS = {
@@ -196,7 +185,6 @@ _TEMPERATURE_WORDS = {
     "spd5118": "SPD5118",
 }
 
-
 def _temperature_name(key):
     """Return a readable name for a Beszel temperature key."""
     return " ".join(
@@ -204,12 +192,10 @@ def _temperature_name(key):
         for word in key.replace("_", " ").split()
     )
 
-
 def _temperature_value(system_data, key):
     """Return a Beszel temperature in degrees Celsius."""
     temperatures = mapping(mapping(system_data.get("stats")).get(ATTR_TEMPERATURES))
     return as_number(temperatures.get(key))
-
 
 def _description_value(data, description):
     """Apply the description's value function or its default conversion."""
@@ -218,7 +204,6 @@ def _description_value(data, description):
     return _normalise_value(
         data.get(description.key), description.native_unit_of_measurement
     )
-
 
 def _standard_value(system_data, description):
     """Return a value for a standard sensor description."""
@@ -230,13 +215,11 @@ def _standard_value(system_data, description):
         mapping(system_data.get(description.data_source)), description
     )
 
-
 def _nested_value(system_data, parent_key, item_key, description):
     """Return a value from a nested Beszel statistics mapping."""
     stats = mapping(system_data.get("stats"))
     parent = mapping(stats.get(parent_key))
     return _description_value(mapping(parent.get(item_key)), description)
-
 
 INFO_SENSOR_DESCRIPTIONS = (
     BeszelSensorDescription(
@@ -657,14 +640,12 @@ GPU_SENSOR_DESCRIPTIONS = (
     ),
 )
 
-
 def _standard_unique_id(coordinator, system_id, description):
     return entity_unique_id(
         coordinator.config_entry.entry_id,
         system_id,
         f"{description.data_source}_{description.key}",
     )
-
 
 def _nested_unique_id(coordinator, system_id, parent_key, item_key, api_key):
     return entity_unique_id(
@@ -673,12 +654,10 @@ def _nested_unique_id(coordinator, system_id, parent_key, item_key, api_key):
         f"stats_{parent_key}_{item_key}_{api_key}",
     )
 
-
 def _temperature_unique_id(coordinator, system_id, temperature_key):
     return entity_unique_id(
         coordinator.config_entry.entry_id, system_id, f"temperature_{temperature_key}"
     )
-
 
 def _create_available_sensors(coordinator, known_unique_ids):
     """Create sensors for newly reported Beszel values."""
@@ -746,7 +725,6 @@ def _create_available_sensors(coordinator, known_unique_ids):
     entities.extend(create_smart_sensors(coordinator, known_unique_ids))
     return entities
 
-
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up Beszel sensor entities based on a config entry."""
     coordinator = entry.runtime_data
@@ -784,12 +762,15 @@ async def async_setup_entry(hass, entry, async_add_entities):
         update_registered_devices()
         new_entities = _create_available_sensors(coordinator, known_unique_ids)
         if new_entities:
-            known_unique_ids.update(entity.unique_id for entity in new_entities)
-            async_add_entities(new_entities)
+            added = async_add_entities_by_system(
+                async_add_entities,
+                coordinator.subentry_id_for_system,
+                new_entities,
+            )
+            known_unique_ids.update(entity.unique_id for entity in added)
 
     async_discover_entities()
     entry.async_on_unload(coordinator.async_add_listener(async_discover_entities))
-
 
 class BeszelCoordinatorSensor(BeszelEntity, SensorEntity):
     """Base class for a sensor associated with a Beszel system."""
@@ -816,7 +797,6 @@ class BeszelCoordinatorSensor(BeszelEntity, SensorEntity):
             and timestamp.tzinfo is not None
             and timedelta(0) <= dt_util.utcnow() - timestamp <= STATS_MAX_AGE
         )
-
 
 class BeszelNestedSensor(BeszelCoordinatorSensor):
     """Sensor for a value nested within a Beszel statistics mapping."""
@@ -853,7 +833,6 @@ class BeszelNestedSensor(BeszelCoordinatorSensor):
             self.entity_description,
         )
 
-
 class BeszelSensor(BeszelCoordinatorSensor):
     """Representation of a Beszel sensor."""
 
@@ -877,7 +856,6 @@ class BeszelSensor(BeszelCoordinatorSensor):
     def native_value(self):
         """Return the state of the sensor."""
         return _standard_value(self.system_data, self.entity_description)
-
 
 class BeszelTemperatureSensor(BeszelCoordinatorSensor):
     """Representation of a Beszel temperature sensor."""
