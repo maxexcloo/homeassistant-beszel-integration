@@ -28,20 +28,15 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
     @callback
     def async_discover_entities():
-        new_entities = []
-        for system_id, system in coordinator.data.items():
-            for disk_id in system.get("smart_devices", {}):
-                unique_id = smart_unique_id(
-                    coordinator, system_id, disk_id, SMART_HEALTH.key
-                )
-                if unique_id not in known_unique_ids:
-                    known_unique_ids.add(unique_id)
-                    new_entities.append(
-                        BeszelSmartProblem(
-                            coordinator, system_id, disk_id, SMART_HEALTH
-                        )
-                    )
+        new_entities = [
+            BeszelSmartProblem(coordinator, system_id, disk_id, SMART_HEALTH)
+            for system_id, system in coordinator.data.items()
+            for disk_id in system.get("smart_devices", {})
+            if smart_unique_id(coordinator, system_id, disk_id, SMART_HEALTH.key)
+            not in known_unique_ids
+        ]
         if new_entities:
+            known_unique_ids.update(entity.unique_id for entity in new_entities)
             async_add_entities(new_entities)
 
     async_discover_entities()
