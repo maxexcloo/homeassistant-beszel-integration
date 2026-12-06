@@ -1,0 +1,308 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "此 Beszel Hub 账户已配置。",
+      "reauth_successful": "认证信息已成功更新。",
+      "reconfigure_successful": "配置已成功更新。"
+    },
+    "error": {
+      "already_configured": "此 Beszel Hub 账户已配置。",
+      "cannot_connect": "无法连接到 Beszel Hub。",
+      "invalid_auth": "用户名或密码无效。",
+      "unknown": "发生意外错误。"
+    },
+    "step": {
+      "reauth_confirm": {
+        "description": "请输入 {name} 的当前密码。",
+        "data": {
+          "password": "密码"
+        }
+      },
+      "reconfigure": {
+        "data": {
+          "host": "主机",
+          "username": "用户名",
+          "password": "密码"
+        },
+        "data_description": {
+          "host": "Beszel Hub 的 URL 或 IP 地址。",
+          "username": "Beszel Hub 的用户名或电子邮箱地址。",
+          "password": "Beszel Hub 的密码。"
+        }
+      },
+      "user": {
+        "data": {
+          "host": "主机",
+          "username": "用户名",
+          "password": "密码"
+        },
+        "data_description": {
+          "host": "Beszel Hub 的 URL 或 IP 地址。",
+          "username": "Beszel Hub 的用户名或电子邮箱地址。",
+          "password": "Beszel Hub 的密码。"
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "containers": "容器",
+          "network_probes": "网络探测",
+          "update_interval": "更新间隔"
+        },
+        "data_description": {
+          "containers": "为 Beszel 报告的每个容器创建设备。关闭后，现有的容器设备将被移除。",
+          "network_probes": "当 Beszel 报告网络监控器时，创建“网络探测”设备。关闭后，现有设备将被移除。",
+          "update_interval": "从 Beszel Hub 获取统计数据的频率。间隔越长，记录器中保存的状态越少。"
+        }
+      }
+    }
+  },
+  "device": {
+    "network_probes": {
+      "name": "网络探测"
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "smart_problem": {
+        "name": "{disk} S.M.A.R.T. 问题"
+      }
+    },
+    "sensor": {
+      "agent_version": {
+        "name": "代理版本"
+      },
+      "battery_level": {
+        "name": "电池电量"
+      },
+      "battery_state": {
+        "name": "电池状态",
+        "state": {
+          "charging": "充电中",
+          "discharging": "放电中",
+          "empty": "电量耗尽",
+          "full": "已充满",
+          "idle": "空闲",
+          "unknown": "未知"
+        }
+      },
+      "container_cpu_usage": {
+        "name": "CPU 使用率"
+      },
+      "container_health": {
+        "name": "健康状态",
+        "state": {
+          "healthy": "健康",
+          "none": "无健康检查",
+          "starting": "启动中",
+          "unhealthy": "不健康"
+        }
+      },
+      "container_last_report": {
+        "name": "上次报告"
+      },
+      "container_memory_used": {
+        "name": "已用内存"
+      },
+      "container_network_speed": {
+        "name": "网络速度"
+      },
+      "cpu_cores": {
+        "name": "CPU 核心数"
+      },
+      "cpu_model": {
+        "name": "CPU 型号"
+      },
+      "cpu_temperature": {
+        "name": "CPU 温度"
+      },
+      "cpu_threads": {
+        "name": "CPU 线程数"
+      },
+      "cpu_usage": {
+        "name": "CPU 使用率"
+      },
+      "dashboard_temperature": {
+        "name": "仪表盘温度"
+      },
+      "disk_io_utilisation": {
+        "name": "磁盘 I/O 利用率"
+      },
+      "disk_read_await": {
+        "name": "磁盘读取等待时间"
+      },
+      "disk_read_speed": {
+        "name": "磁盘读取速度"
+      },
+      "disk_read_time": {
+        "name": "磁盘读取时间"
+      },
+      "disk_total": {
+        "name": "磁盘总容量"
+      },
+      "disk_usage": {
+        "name": "磁盘使用率"
+      },
+      "disk_used": {
+        "name": "磁盘已用容量"
+      },
+      "disk_weighted_io": {
+        "name": "磁盘加权 I/O"
+      },
+      "disk_write_await": {
+        "name": "磁盘写入等待时间"
+      },
+      "disk_write_speed": {
+        "name": "磁盘写入速度"
+      },
+      "disk_write_time": {
+        "name": "磁盘写入时间"
+      },
+      "failed_services": {
+        "name": "失败的服务"
+      },
+      "filesystem_io_utilisation": {
+        "name": "{filesystem} I/O 利用率"
+      },
+      "filesystem_read_await": {
+        "name": "{filesystem} 读取等待时间"
+      },
+      "filesystem_read_speed": {
+        "name": "{filesystem} 读取速度"
+      },
+      "filesystem_read_time": {
+        "name": "{filesystem} 读取时间"
+      },
+      "filesystem_total": {
+        "name": "{filesystem} 总容量"
+      },
+      "filesystem_usage": {
+        "name": "{filesystem} 使用率"
+      },
+      "filesystem_used": {
+        "name": "{filesystem} 已用容量"
+      },
+      "filesystem_weighted_io": {
+        "name": "{filesystem} 加权 I/O"
+      },
+      "filesystem_write_await": {
+        "name": "{filesystem} 写入等待时间"
+      },
+      "filesystem_write_speed": {
+        "name": "{filesystem} 写入速度"
+      },
+      "filesystem_write_time": {
+        "name": "{filesystem} 写入时间"
+      },
+      "gpu_memory_total": {
+        "name": "{gpu} 显存总容量"
+      },
+      "gpu_memory_used": {
+        "name": "{gpu} 已用显存"
+      },
+      "gpu_package_power": {
+        "name": "{gpu} 封装功耗"
+      },
+      "gpu_power_draw": {
+        "name": "{gpu} 功耗"
+      },
+      "gpu_usage": {
+        "name": "{gpu} 使用率"
+      },
+      "kernel_version": {
+        "name": "内核版本"
+      },
+      "load_average_15m": {
+        "name": "15 分钟平均负载"
+      },
+      "load_average_1m": {
+        "name": "1 分钟平均负载"
+      },
+      "load_average_5m": {
+        "name": "5 分钟平均负载"
+      },
+      "memory_buffer_cache": {
+        "name": "内存缓冲区/缓存"
+      },
+      "memory_total": {
+        "name": "内存总容量"
+      },
+      "memory_usage": {
+        "name": "内存使用率"
+      },
+      "memory_used": {
+        "name": "已用内存"
+      },
+      "memory_zfs_arc": {
+        "name": "内存 ZFS ARC"
+      },
+      "network_received_speed": {
+        "name": "网络接收速度"
+      },
+      "network_sent_speed": {
+        "name": "网络发送速度"
+      },
+      "operating_system": {
+        "name": "操作系统"
+      },
+      "package_updates": {
+        "name": "软件包更新"
+      },
+      "probe_max_response_time": {
+        "name": "{probe} 最大响应时间"
+      },
+      "probe_min_response_time": {
+        "name": "{probe} 最小响应时间"
+      },
+      "probe_packet_loss": {
+        "name": "{probe} 丢包率"
+      },
+      "probe_response_time": {
+        "name": "{probe} 响应时间"
+      },
+      "security_updates": {
+        "name": "安全更新"
+      },
+      "services": {
+        "name": "服务"
+      },
+      "smart_power_cycles": {
+        "name": "{disk} 电源循环次数"
+      },
+      "smart_power_on_hours": {
+        "name": "{disk} 通电时长"
+      },
+      "smart_temperature": {
+        "name": "{disk} 温度"
+      },
+      "status": {
+        "name": "状态",
+        "state": {
+          "down": "离线",
+          "paused": "已暂停",
+          "pending": "待处理",
+          "unknown": "未知",
+          "up": "在线"
+        }
+      },
+      "swap_total": {
+        "name": "交换空间总容量"
+      },
+      "swap_usage": {
+        "name": "交换空间使用率"
+      },
+      "swap_used": {
+        "name": "已用交换空间"
+      },
+      "temperature": {
+        "name": "温度 {temperature}"
+      },
+      "uptime": {
+        "name": "运行时长"
+      }
+    }
+  }
+}
