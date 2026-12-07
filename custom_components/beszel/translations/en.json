@@ -1,4 +1,5 @@
 {
+  "title": "Beszel",
   "config": {
     "abort": {
       "already_configured": "This Beszel Hub account is already configured.",
@@ -44,18 +45,40 @@
       }
     }
   },
-  "options": {
-    "step": {
-      "init": {
-        "data": {
-          "containers": "Containers",
-          "network_probes": "Network Probes",
-          "update_interval": "Update Interval"
+  "config_subentries": {
+    "system": {
+      "abort": {
+        "cannot_connect": "Unable to connect to the Beszel Hub.",
+        "invalid_auth": "The username or password is invalid.",
+        "no_new_systems": "All available systems on this Beszel Hub have already been added.",
+        "unknown": "An unexpected error occurred.",
+        "reconfigure_successful": "Configuration was updated successfully."
+      },
+      "entry_type": "System",
+      "initiate_flow": {
+        "user": "Add System",
+        "reconfigure": "Edit Options"
+      },
+      "step": {
+        "user": {
+          "data": {
+            "system_id": "System"
+          },
+          "description": "Select a Beszel system to add as a device in Home Assistant.",
+          "title": "Add a Beszel System"
         },
-        "data_description": {
-          "containers": "Create a device for each container Beszel reports. Turning this off removes existing container devices.",
-          "network_probes": "Create the Network Probes device when Beszel reports network monitors. Turning this off removes the existing device.",
-          "update_interval": "How often to fetch statistics from the Beszel Hub. Longer intervals store fewer states in the recorder."
+        "reconfigure": {
+          "title": "Edit Options",
+          "data": {
+            "containers": "Containers",
+            "network_probes": "Network Probes",
+            "update_interval": "Update Interval"
+          },
+          "data_description": {
+            "containers": "Create a device for each container this system reports. Turning this off removes the system's existing container devices.",
+            "network_probes": "Include this system's network monitors in the Network Probes device. Turning this off removes the system's existing probe entities.",
+            "update_interval": "How often to fetch statistics from the Beszel Hub; the fastest interval across systems takes effect. Longer intervals store fewer states in the recorder."
+          }
         }
       }
     }
