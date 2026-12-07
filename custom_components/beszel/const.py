@@ -6,12 +6,14 @@ from homeassistant.const import Platform
 
 CONF_CONTAINERS = "containers"
 CONF_NETWORK_PROBES = "network_probes"
+CONF_SYSTEM_ID = "system_id"
 CONF_UPDATE_INTERVAL = "update_interval"
 DEFAULT_CONTAINERS = False
 DEFAULT_NETWORK_PROBES = False
 DEFAULT_UPDATE_INTERVAL = 1
 DOMAIN = "beszel"
 MANUFACTURER = "Beszel"
+SUBENTRY_TYPE_SYSTEM = "system"
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
 # Statistics records older than this no longer describe the system's current state.
 STATS_MAX_AGE = timedelta(minutes=5)
