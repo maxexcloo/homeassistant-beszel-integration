@@ -9,6 +9,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import callback
 
 from .const import ATTR_SMART_STATE
+from .entity import async_add_entities_by_system
 from .smart import BeszelSmartEntity, smart_unique_id
 
 SMART_HEALTH = BinarySensorEntityDescription(
@@ -36,8 +37,12 @@ async def async_setup_entry(hass, entry, async_add_entities):
             not in known_unique_ids
         ]
         if new_entities:
-            known_unique_ids.update(entity.unique_id for entity in new_entities)
-            async_add_entities(new_entities)
+            added = async_add_entities_by_system(
+                async_add_entities,
+                coordinator.subentry_id_for_system,
+                new_entities,
+            )
+            known_unique_ids.update(entity.unique_id for entity in added)
 
     async_discover_entities()
     entry.async_on_unload(coordinator.async_add_listener(async_discover_entities))
