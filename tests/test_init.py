@@ -9,7 +9,13 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.beszel import async_remove_config_entry_device
-from custom_components.beszel.const import CONF_CONTAINERS, CONF_NETWORK_PROBES, DOMAIN
+from custom_components.beszel.const import (
+    CONF_CONTAINERS,
+    CONF_NETWORK_PROBES,
+    CONF_UPDATE_INTERVAL,
+    DOMAIN,
+    SUBENTRY_TYPE_SYSTEM,
+)
 from custom_components.beszel.diagnostics import async_get_config_entry_diagnostics
 
 
@@ -24,6 +30,18 @@ async def test_integration_setup_update_and_unload(hass, freezer):
             "username": "user",
         },
         version=3,
+        subentries_data=[
+            {
+                "subentry_type": SUBENTRY_TYPE_SYSTEM,
+                "title": "Server",
+                "data": {
+                    CONF_CONTAINERS: True,
+                    CONF_NETWORK_PROBES: True,
+                    CONF_UPDATE_INTERVAL: 1,
+                },
+                "unique_id": "system",
+            }
+        ],
     )
     entry.add_to_hass(hass)
     registry = er.async_get(hass)
@@ -82,8 +100,16 @@ async def test_integration_setup_update_and_unload(hass, freezer):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
         coordinator = entry.runtime_data
-        assert entry.version == 4
-        assert entry.options == {CONF_CONTAINERS: True, CONF_NETWORK_PROBES: True}
+        assert entry.version == 5
+        assert entry.minor_version == 2
+        # Legacy Hub-wide options are migrated into the subentry, then cleared.
+        assert entry.options == {}
+        subentry = next(iter(entry.subentries.values()))
+        assert subentry.data == {
+            CONF_CONTAINERS: True,
+            CONF_NETWORK_PROBES: True,
+            CONF_UPDATE_INTERVAL: 1,
+        }
 
         def state(suffix, platform="sensor"):
             entity_id = registry.async_get_entity_id(
@@ -246,6 +272,18 @@ async def test_new_entries_enable_only_core_entities(hass):
         domain=DOMAIN,
         data={"host": "http://beszel.local", "password": "password", "username": "u"},
         version=4,
+        subentries_data=[
+            {
+                "subentry_type": SUBENTRY_TYPE_SYSTEM,
+                "title": "Server",
+                "data": {
+                    CONF_CONTAINERS: False,
+                    CONF_NETWORK_PROBES: False,
+                    CONF_UPDATE_INTERVAL: 1,
+                },
+                "unique_id": "system",
+            }
+        ],
     )
     entry.add_to_hass(hass)
     with patch("custom_components.beszel.BeszelApiClient", autospec=True) as api_class:
@@ -302,6 +340,19 @@ async def test_probe_device_is_discovered_updated_and_removable(hass, freezer):
             "username": "user",
         },
         version=3,
+        subentries_data=[
+            {
+                "subentry_type": SUBENTRY_TYPE_SYSTEM,
+                "title": system,
+                "data": {
+                    CONF_CONTAINERS: True,
+                    CONF_NETWORK_PROBES: True,
+                    CONF_UPDATE_INTERVAL: 1,
+                },
+                "unique_id": system,
+            }
+            for system in ("one", "two")
+        ],
     )
     entry.add_to_hass(hass)
     entities = er.async_get(hass)
@@ -415,6 +466,18 @@ async def test_missing_hardware_readings_keep_registry_entries(hass):
             "username": "user",
         },
         version=3,
+        subentries_data=[
+            {
+                "subentry_type": SUBENTRY_TYPE_SYSTEM,
+                "title": "Server",
+                "data": {
+                    CONF_CONTAINERS: False,
+                    CONF_NETWORK_PROBES: False,
+                    CONF_UPDATE_INTERVAL: 1,
+                },
+                "unique_id": "system",
+            }
+        ],
     )
     entry.add_to_hass(hass)
     registry = er.async_get(hass)
