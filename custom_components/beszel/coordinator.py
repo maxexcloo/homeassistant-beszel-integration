@@ -36,11 +36,13 @@ _DETAILS_TO_INFO = {
     "os": ATTR_OS,
 }
 
+
 def _system_names(systems):
     """Describe systems by name and ID for log messages."""
     return ", ".join(
         f"{system.get('name', system['id'])} ({system['id']})" for system in systems
     )
+
 
 def _merge_system_info(info, details):
     """Merge static Beszel details into a system info mapping."""
@@ -53,6 +55,7 @@ def _merge_system_info(info, details):
         },
     }
     return merged or None
+
 
 class BeszelDataUpdateCoordinator(DataUpdateCoordinator):
     """Manages fetching data from the Beszel API."""
