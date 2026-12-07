@@ -137,7 +137,7 @@ class TestBeszelDataUpdateCoordinator:
             api_client=api,
             config_entry=MockConfigEntry(domain=DOMAIN, options=ENABLED),
         )
-        with pytest.raises(ConfigEntryAuthFailed, match="beszel.local"):
+        with pytest.raises(ConfigEntryAuthFailed, match=r"beszel\.local"):
             await coordinator._async_update_data()
 
     async def test_missing_probe_sample_does_not_reuse_old_measurement(self, hass):
