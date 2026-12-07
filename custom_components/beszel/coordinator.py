@@ -96,7 +96,14 @@ class BeszelDataUpdateCoordinator(DataUpdateCoordinator):
                     "smart_devices",
                     "S.M.A.R.T. reports",
                 ),
-                self._fetch_system_stats(systems),
+                self._fetch_optional(
+                    systems,
+                    partial(
+                        self.api_client.async_get_latest_system_stats,
+                        dt_util.utcnow() - STATS_MAX_AGE,
+                    ),
+                    "statistics",
+                ),
             )
 
             stats_created_key = "created"
@@ -214,23 +221,6 @@ class BeszelDataUpdateCoordinator(DataUpdateCoordinator):
             _LOGGER.warning(
                 "Error fetching %s from Beszel Hub %s for systems %s: %s",
                 label,
-                self.api_client.host,
-                _system_names(systems),
-                err,
-            )
-            return None
-
-    async def _fetch_system_stats(self, systems):
-        """Fetch fresh statistics records, returning None on a partial failure."""
-        try:
-            return await self.api_client.async_get_latest_system_stats(
-                dt_util.utcnow() - STATS_MAX_AGE
-            )
-        except BeszelApiAuthError:
-            raise
-        except Exception as err:  # noqa: BLE001 - statistics keep their cache
-            _LOGGER.error(
-                "Error fetching statistics from Beszel Hub %s for systems %s: %s",
                 self.api_client.host,
                 _system_names(systems),
                 err,
