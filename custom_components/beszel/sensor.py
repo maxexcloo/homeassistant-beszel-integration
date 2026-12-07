@@ -79,6 +79,7 @@ from .container import container_details, create_container_sensors
 from .data import as_number
 from .entity import (
     BeszelEntity,
+    async_add_entities_by_system,
     container_identifier,
     device_details,
     device_identifier,
@@ -784,8 +785,12 @@ async def async_setup_entry(hass, entry, async_add_entities):
         update_registered_devices()
         new_entities = _create_available_sensors(coordinator, known_unique_ids)
         if new_entities:
-            known_unique_ids.update(entity.unique_id for entity in new_entities)
-            async_add_entities(new_entities)
+            added = async_add_entities_by_system(
+                async_add_entities,
+                coordinator.subentry_id_for_system,
+                new_entities,
+            )
+            known_unique_ids.update(entity.unique_id for entity in added)
 
     async_discover_entities()
     entry.async_on_unload(coordinator.async_add_listener(async_discover_entities))
