@@ -171,6 +171,7 @@ async def test_reconfigure_updates_host_and_unique_id(hass):
         },
         title="http://old.local",
         unique_id="http://old.local_user",
+        options={CONF_UPDATE_INTERVAL: 7},
     )
     entry.add_to_hass(hass)
     result = await entry.start_reconfigure_flow(hass)
@@ -186,7 +187,6 @@ async def test_reconfigure_updates_host_and_unique_id(hass):
                 CONF_HOST: "new.local/",
                 CONF_PASSWORD: "password",
                 CONF_USERNAME: "user",
-                CONF_UPDATE_INTERVAL: 5,
             },
         )
         await hass.async_block_till_done()
@@ -196,7 +196,31 @@ async def test_reconfigure_updates_host_and_unique_id(hass):
     assert entry.data[CONF_HOST] == "http://new.local"
     assert entry.title == "http://new.local"
     assert entry.unique_id == "http://new.local_user"
-    assert entry.options == {CONF_UPDATE_INTERVAL: 5}
+    assert entry.options == {CONF_UPDATE_INTERVAL: 7}
+
+
+async def test_options_flow_updates_entry_interval(hass):
+    """The entry options flow manages only the Hub-wide update interval."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_HOST: "http://beszel.local",
+            CONF_PASSWORD: "password",
+            CONF_USERNAME: "user",
+        },
+        options={CONF_UPDATE_INTERVAL: 7},
+    )
+    entry.add_to_hass(hass)
+    with patch.object(hass.config_entries, "async_reload", return_value=True):
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        assert result["step_id"] == "init"
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {CONF_UPDATE_INTERVAL: 12}
+        )
+        await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options == {CONF_UPDATE_INTERVAL: 12}
 
 
 async def test_reconfigure_rejects_another_configured_account(hass):
@@ -223,7 +247,6 @@ async def test_reconfigure_rejects_another_configured_account(hass):
                 CONF_HOST: "other.local",
                 CONF_PASSWORD: "password",
                 CONF_USERNAME: "user",
-                CONF_UPDATE_INTERVAL: 7,
             },
         )
 
