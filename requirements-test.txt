@@ -1,1 +1,1 @@
-pytest-homeassistant==2026.12.0
+pytest-homeassistant==2026.12.1
