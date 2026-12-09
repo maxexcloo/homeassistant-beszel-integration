@@ -146,9 +146,6 @@ async def async_migrate_entry(hass, entry):
             CONF_NETWORK_PROBES: entry.options.get(
                 CONF_NETWORK_PROBES, DEFAULT_NETWORK_PROBES
             ),
-            CONF_UPDATE_INTERVAL: entry.options.get(
-                CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL
-            ),
         }
 
         devices_by_system = defaultdict(list)
@@ -193,7 +190,15 @@ async def async_migrate_entry(hass, entry):
                     new_config_subentry_id=subentry.subentry_id,
                 )
 
-        hass.config_entries.async_update_entry(entry, minor_version=2, options={})
+        hass.config_entries.async_update_entry(
+            entry,
+            minor_version=2,
+            options={
+                CONF_UPDATE_INTERVAL: entry.options.get(
+                    CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL
+                )
+            },
+        )
         # Do not schedule a reload here; it races the in-progress setup.
 
     return True
