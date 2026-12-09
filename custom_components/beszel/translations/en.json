@@ -1,5 +1,4 @@
 {
-  "title": "Beszel",
   "config": {
     "abort": {
       "already_configured": "This Beszel Hub account is already configured.",
@@ -23,12 +22,14 @@
         "data": {
           "host": "Host",
           "username": "Username",
-          "password": "Password"
+          "password": "Password",
+          "update_interval": "Update Interval"
         },
         "data_description": {
           "host": "The URL or IP address of the Beszel Hub.",
           "username": "The Beszel Hub username or email address.",
-          "password": "The Beszel Hub password."
+          "password": "The Beszel Hub password.",
+          "update_interval": "How often to fetch statistics from the Beszel Hub. Longer intervals store fewer states in the recorder."
         }
       },
       "user": {
@@ -71,13 +72,11 @@
           "title": "Edit Options",
           "data": {
             "containers": "Containers",
-            "network_probes": "Network Probes",
-            "update_interval": "Update Interval"
+            "network_probes": "Network Probes"
           },
           "data_description": {
             "containers": "Create a device for each container this system reports. Turning this off removes the system's existing container devices.",
-            "network_probes": "Include this system's network monitors in the Network Probes device. Turning this off removes the system's existing probe entities.",
-            "update_interval": "How often to fetch statistics from the Beszel Hub; the fastest interval across systems takes effect. Longer intervals store fewer states in the recorder."
+            "network_probes": "Include this system's network monitors in the Network Probes device. Turning this off removes the system's existing probe entities."
           }
         }
       }
