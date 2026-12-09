@@ -23,12 +23,14 @@
         "data": {
           "host": "主机",
           "username": "用户名",
-          "password": "密码"
+          "password": "密码",
+          "update_interval": "更新间隔"
         },
         "data_description": {
           "host": "Beszel Hub 的 URL 或 IP 地址。",
           "username": "Beszel Hub 的用户名或电子邮箱地址。",
-          "password": "Beszel Hub 的密码。"
+          "password": "Beszel Hub 的密码。",
+          "update_interval": "从 Beszel Hub 获取统计数据的频率。间隔越长，记录器中保存的状态越少。"
         }
       },
       "user": {
@@ -69,16 +71,14 @@
         },
         "reconfigure": {
           "title": "修改选项",
-          "data": {
-            "containers": "容器",
-            "network_probes": "网络探测",
-            "update_interval": "更新间隔"
-          },
-          "data_description": {
-            "containers": "为此系统报告的每个容器创建设备。关闭后，该系统的现有容器设备将被移除。",
-            "network_probes": "当 Beszel 报告该系统的网络监控器时，将其纳入“网络探测”设备。关闭后，该系统的现有探测实体将被移除。",
-            "update_interval": "从 Beszel Hub 获取统计数据的频率，多个系统取最短间隔生效。间隔越长，记录器中保存的状态越少。"
-          }
+        "data": {
+          "containers": "容器",
+          "network_probes": "网络探测"
+        },
+        "data_description": {
+          "containers": "为此系统报告的每个容器创建设备。关闭后，该系统的现有容器设备将被移除。",
+          "network_probes": "当 Beszel 报告该系统的网络监控器时，将其纳入“网络探测”设备。关闭后，该系统的现有探测实体将被移除。"
+        }
         }
       }
     }
