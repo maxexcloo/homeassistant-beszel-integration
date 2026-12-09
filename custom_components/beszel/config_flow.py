@@ -47,12 +47,9 @@ STEP_USER_DATA_SCHEMA = vol.Schema(
     }
 )
 
-SUBENTRY_OPTIONS_SCHEMA = vol.Schema(
+RECONFIGURE_SCHEMA = vol.Schema(
     {
-        vol.Required(CONF_CONTAINERS, default=DEFAULT_CONTAINERS): BooleanSelector(),
-        vol.Required(
-            CONF_NETWORK_PROBES, default=DEFAULT_NETWORK_PROBES
-        ): BooleanSelector(),
+        **STEP_USER_DATA_SCHEMA.schema,
         vol.Required(CONF_UPDATE_INTERVAL, default=DEFAULT_UPDATE_INTERVAL): vol.All(
             NumberSelector(
                 NumberSelectorConfig(
@@ -64,6 +61,15 @@ SUBENTRY_OPTIONS_SCHEMA = vol.Schema(
             ),
             vol.Coerce(int),
         ),
+    }
+)
+
+SUBENTRY_OPTIONS_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_CONTAINERS, default=DEFAULT_CONTAINERS): BooleanSelector(),
+        vol.Required(
+            CONF_NETWORK_PROBES, default=DEFAULT_NETWORK_PROBES
+        ): BooleanSelector(),
     }
 )
 
@@ -101,7 +107,10 @@ async def _async_list_systems(hass, data):
     try:
         systems = await api_client.async_get_systems()
     except Exception:  # noqa: BLE001 - credentials validated; discovery must not block setup
-        _LOGGER.debug("Could not list Beszel systems while creating the entry")
+        _LOGGER.debug(
+            "Could not list Beszel systems while creating the entry for Beszel Hub %s",
+            data[CONF_HOST],
+        )
         return []
     return [
         system
@@ -150,10 +159,14 @@ class BeszelConfigFlow(ConfigFlow, domain=DOMAIN):
         errors = {}
 
         if user_input is not None:
-            errors = await _async_validate_input(self.hass, user_input)
+            connection = {
+                key: user_input[key]
+                for key in (CONF_HOST, CONF_USERNAME, CONF_PASSWORD)
+            }
+            errors = await _async_validate_input(self.hass, connection)
             if not errors:
                 entry_unique_id = unique_id(
-                    user_input[CONF_HOST], user_input[CONF_USERNAME]
+                    connection[CONF_HOST], connection[CONF_USERNAME]
                 )
                 existing_entry = (
                     self.hass.config_entries.async_entry_for_domain_unique_id(
@@ -163,19 +176,27 @@ class BeszelConfigFlow(ConfigFlow, domain=DOMAIN):
                 if existing_entry and existing_entry.entry_id != entry.entry_id:
                     errors["base"] = "already_configured"
                 else:
-                    host = normalise_host(user_input[CONF_HOST])
+                    host = normalise_host(connection[CONF_HOST])
                     return self.async_update_reload_and_abort(
                         entry,
                         unique_id=entry_unique_id,
                         title=host,
-                        data={**user_input, CONF_HOST: host},
+                        data={**connection, CONF_HOST: host},
+                        options={
+                            CONF_UPDATE_INTERVAL: user_input[CONF_UPDATE_INTERVAL]
+                        },
                     )
 
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(
-                STEP_USER_DATA_SCHEMA,
-                {key: entry.data[key] for key in (CONF_HOST, CONF_USERNAME)},
+                RECONFIGURE_SCHEMA,
+                {
+                    **{key: entry.data[key] for key in (CONF_HOST, CONF_USERNAME)},
+                    CONF_UPDATE_INTERVAL: entry.options.get(
+                        CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL
+                    ),
+                },
             ),
             errors=errors,
         )
@@ -233,7 +254,10 @@ class BeszelSystemSubentryFlowHandler(ConfigSubentryFlow):
         except ClientError, TimeoutError:
             return self.async_abort(reason="cannot_connect")
         except Exception:
-            _LOGGER.exception("Unexpected error listing Beszel systems")
+            _LOGGER.exception(
+                "Unexpected error listing Beszel systems for Beszel Hub %s",
+                entry.data[CONF_HOST],
+            )
             return self.async_abort(reason="unknown")
 
         configured = {
