@@ -73,8 +73,8 @@ class FakeApiClient:
 class TestBeszelDataUpdateCoordinator:
     """Exercise Beszel coordinator update behaviour."""
 
-    async def test_update_interval_uses_fastest_subentry_or_default(self, hass):
-        """The shared coordinator polls at the fastest subentry interval."""
+    async def test_update_interval_comes_from_entry_options(self, hass):
+        """The shared coordinator polls at the Hub-wide entry interval."""
         coordinator = BeszelDataUpdateCoordinator(
             hass,
             api_client=FakeApiClient(),
@@ -85,29 +85,19 @@ class TestBeszelDataUpdateCoordinator:
                     {
                         "subentry_type": SUBENTRY_TYPE_SYSTEM,
                         "title": "one",
-                        "data": {CONF_UPDATE_INTERVAL: 5},
+                        "data": {CONF_CONTAINERS: True, CONF_NETWORK_PROBES: True},
                         "unique_id": "one",
                     },
                     {
                         "subentry_type": SUBENTRY_TYPE_SYSTEM,
                         "title": "two",
-                        "data": {CONF_UPDATE_INTERVAL: 10},
+                        "data": {CONF_CONTAINERS: True, CONF_NETWORK_PROBES: True},
                         "unique_id": "two",
                     },
                 ],
             ),
         )
-        assert coordinator.update_interval == timedelta(minutes=5)
-
-        # Hub-wide options no longer affect the interval.
-        without_subentries = BeszelDataUpdateCoordinator(
-            hass,
-            api_client=FakeApiClient(),
-            config_entry=MockConfigEntry(
-                domain=DOMAIN, options={CONF_UPDATE_INTERVAL: 7}
-            ),
-        )
-        assert without_subentries.update_interval == timedelta(minutes=1)
+        assert coordinator.update_interval == timedelta(minutes=7)
 
         assert BeszelDataUpdateCoordinator(
             hass,
@@ -133,6 +123,24 @@ class TestBeszelDataUpdateCoordinator:
         )
         assert "Failed (failed)" in caplog.text
         assert caplog.text.count("with no config subentry") == 2
+        assert coordinator.data == {}
+
+    async def test_only_configured_systems_are_fetched(self, hass):
+        """Optional Hub data is never fetched for systems without a subentry."""
+        api = FakeApiClient()
+        api.async_get_system_details = AsyncMock(return_value={})
+        api.async_get_latest_system_stats = AsyncMock(return_value={})
+        api.async_get_smart_devices = AsyncMock(return_value=[])
+        coordinator = BeszelDataUpdateCoordinator(
+            hass,
+            api_client=api,
+            config_entry=entry_with_systems("healthy"),
+        )
+        data = await coordinator._async_update_data()
+        assert set(data) == {"healthy"}
+        api.async_get_system_details.assert_awaited_once()
+        api.async_get_latest_system_stats.assert_awaited_once()
+        api.async_get_smart_devices.assert_awaited_once()
 
     async def test_probe_failures_preserve_cache_and_do_not_block_system_stats(
         self, hass, caplog
@@ -393,7 +401,7 @@ class TestBeszelDataUpdateCoordinator:
         )
         data = await coordinator._async_update_data()
         assert data["healthy"]["containers"] == {"c1": container}
-        assert data["failed"]["containers"] == {}
+        assert "failed" not in data
 
         coordinator.data = data
         api.async_get_containers.side_effect = RuntimeError("containers unavailable")
@@ -416,7 +424,17 @@ class TestBeszelDataUpdateCoordinator:
         coordinator = BeszelDataUpdateCoordinator(
             hass,
             api_client=api,
-            config_entry=MockConfigEntry(domain=DOMAIN),
+            config_entry=MockConfigEntry(
+                domain=DOMAIN,
+                subentries_data=[
+                    {
+                        "subentry_type": SUBENTRY_TYPE_SYSTEM,
+                        "title": "Healthy",
+                        "data": {CONF_CONTAINERS: False, CONF_NETWORK_PROBES: False},
+                        "unique_id": "healthy",
+                    }
+                ],
+            ),
         )
         data = await coordinator._async_update_data()
         assert data["healthy"]["containers"] == {}
