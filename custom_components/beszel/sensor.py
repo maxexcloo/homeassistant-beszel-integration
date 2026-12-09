@@ -22,6 +22,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import callback
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -73,6 +74,7 @@ from .const import (
     ATTR_TEMPERATURES,
     ATTR_THREADS,
     ATTR_UPTIME,
+    DOMAIN,
     STATS_MAX_AGE,
 )
 from .container import container_details, create_container_sensors
@@ -751,7 +753,8 @@ async def async_setup_entry(hass, entry, async_add_entities):
     """Set up Beszel sensor entities based on a config entry."""
     coordinator = entry.runtime_data
     device_registry = dr.async_get(hass)
-    known_unique_ids = set()
+    entity_registry = er.async_get(hass)
+    known_entities = {}
 
     def update_device(identifier, details):
         device = device_registry.async_get_device_by_identifier(
@@ -782,9 +785,16 @@ async def async_setup_entry(hass, entry, async_add_entities):
     @callback
     def async_discover_entities():
         update_registered_devices()
-        new_entities = _create_available_sensors(coordinator, known_unique_ids)
+        for unique_id, entity in list(known_entities.items()):
+            # Keep additions HA has not processed yet, and retained registry
+            # records (including user-renamed or disabled entities).
+            if entity.entity_id and not entity_registry.async_get_entity_id(
+                "sensor", DOMAIN, unique_id
+            ):
+                del known_entities[unique_id]
+        new_entities = _create_available_sensors(coordinator, known_entities)
         if new_entities:
-            known_unique_ids.update(entity.unique_id for entity in new_entities)
+            known_entities.update((entity.unique_id, entity) for entity in new_entities)
             async_add_entities(new_entities)
 
     async_discover_entities()

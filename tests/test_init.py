@@ -202,6 +202,24 @@ async def test_integration_setup_update_and_unload(hass, freezer):
         assert not await async_remove_config_entry_device(hass, entry, container)
         assert await async_remove_config_entry_device(hass, entry, removed)
 
+        container_records = api.async_get_containers.return_value
+        api.async_get_containers.return_value = []
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+        assert state("container_c1_cpu").state == "unavailable"
+        assert await async_remove_config_entry_device(hass, entry, container)
+        device_registry.async_remove_device(container.id)
+        await hass.async_block_till_done()
+        assert (
+            registry.async_get_entity_id("sensor", DOMAIN, f"{prefix}_container_c1_cpu")
+            is None
+        )
+
+        api.async_get_containers.return_value = container_records
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+        assert state("container_c1_cpu").state == "1.0"
+
         api.async_get_latest_system_stats.side_effect = RuntimeError("stats failed")
         disk["state"] = "FAILED"
         await coordinator.async_refresh()
