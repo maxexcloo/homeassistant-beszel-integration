@@ -37,7 +37,6 @@ async def test_integration_setup_update_and_unload(hass, freezer):
                 "data": {
                     CONF_CONTAINERS: True,
                     CONF_NETWORK_PROBES: True,
-                    CONF_UPDATE_INTERVAL: 1,
                 },
                 "unique_id": "system",
             }
@@ -102,13 +101,12 @@ async def test_integration_setup_update_and_unload(hass, freezer):
         coordinator = entry.runtime_data
         assert entry.version == 5
         assert entry.minor_version == 2
-        # Legacy Hub-wide options are migrated into the subentry, then cleared.
-        assert entry.options == {}
+        # Only the two per-system switches move; the interval stays on the entry.
+        assert entry.options == {CONF_UPDATE_INTERVAL: 1}
         subentry = next(iter(entry.subentries.values()))
         assert subentry.data == {
             CONF_CONTAINERS: True,
             CONF_NETWORK_PROBES: True,
-            CONF_UPDATE_INTERVAL: 1,
         }
 
         def state(suffix, platform="sensor"):
@@ -347,7 +345,6 @@ async def test_probe_device_is_discovered_updated_and_removable(hass, freezer):
                 "data": {
                     CONF_CONTAINERS: True,
                     CONF_NETWORK_PROBES: True,
-                    CONF_UPDATE_INTERVAL: 1,
                 },
                 "unique_id": system,
             }
