@@ -8,6 +8,7 @@ from aiohttp import ClientError
 from homeassistant.config_entries import (
     ConfigFlow,
     ConfigSubentryFlow,
+    OptionsFlowWithReload,
     SubentryFlowResult,
 )
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
@@ -47,9 +48,8 @@ STEP_USER_DATA_SCHEMA = vol.Schema(
     }
 )
 
-RECONFIGURE_SCHEMA = vol.Schema(
+OPTIONS_SCHEMA = vol.Schema(
     {
-        **STEP_USER_DATA_SCHEMA.schema,
         vol.Required(CONF_UPDATE_INTERVAL, default=DEFAULT_UPDATE_INTERVAL): vol.All(
             NumberSelector(
                 NumberSelectorConfig(
@@ -131,6 +131,12 @@ class BeszelConfigFlow(ConfigFlow, domain=DOMAIN):
         """Return subentries supported by this integration."""
         return {SUBENTRY_TYPE_SYSTEM: BeszelSystemSubentryFlowHandler}
 
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry):
+        """Return the options flow for the Hub-wide update interval."""
+        return BeszelOptionsFlow()
+
     async def async_step_reauth(self, entry_data):
         """Start reauthentication for an existing entry."""
         return await self.async_step_reauth_confirm()
@@ -182,21 +188,13 @@ class BeszelConfigFlow(ConfigFlow, domain=DOMAIN):
                         unique_id=entry_unique_id,
                         title=host,
                         data={**connection, CONF_HOST: host},
-                        options={
-                            CONF_UPDATE_INTERVAL: user_input[CONF_UPDATE_INTERVAL]
-                        },
                     )
 
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(
-                RECONFIGURE_SCHEMA,
-                {
-                    **{key: entry.data[key] for key in (CONF_HOST, CONF_USERNAME)},
-                    CONF_UPDATE_INTERVAL: entry.options.get(
-                        CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL
-                    ),
-                },
+                STEP_USER_DATA_SCHEMA,
+                {key: entry.data[key] for key in (CONF_HOST, CONF_USERNAME)},
             ),
             errors=errors,
         )
@@ -230,6 +228,27 @@ class BeszelConfigFlow(ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="user", data_schema=STEP_USER_DATA_SCHEMA, errors=errors
+        )
+
+
+class BeszelOptionsFlow(OptionsFlowWithReload):
+    """Handle Hub-wide options."""
+
+    async def async_step_init(self, user_input=None):
+        """Manage the update interval shared by all systems."""
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+
+        return self.async_show_form(
+            step_id="init",
+            data_schema=self.add_suggested_values_to_schema(
+                OPTIONS_SCHEMA,
+                {
+                    CONF_UPDATE_INTERVAL: self.config_entry.options.get(
+                        CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL
+                    )
+                },
+            ),
         )
 
 
