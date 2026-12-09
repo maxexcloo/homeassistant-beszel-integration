@@ -109,14 +109,11 @@ class TestBeszelDataUpdateCoordinator:
         )
         assert without_subentries.update_interval == timedelta(minutes=1)
 
-        assert (
-            BeszelDataUpdateCoordinator(
-                hass,
-                api_client=FakeApiClient(),
-                config_entry=MockConfigEntry(domain=DOMAIN),
-            ).update_interval
-            == timedelta(minutes=1)
-        )
+        assert BeszelDataUpdateCoordinator(
+            hass,
+            api_client=FakeApiClient(),
+            config_entry=MockConfigEntry(domain=DOMAIN),
+        ).update_interval == timedelta(minutes=1)
 
     async def test_missing_subentries_warn_once_with_hub_and_system_names(
         self, hass, caplog
