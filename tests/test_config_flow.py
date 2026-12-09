@@ -186,6 +186,7 @@ async def test_reconfigure_updates_host_and_unique_id(hass):
                 CONF_HOST: "new.local/",
                 CONF_PASSWORD: "password",
                 CONF_USERNAME: "user",
+                CONF_UPDATE_INTERVAL: 5,
             },
         )
         await hass.async_block_till_done()
@@ -195,6 +196,7 @@ async def test_reconfigure_updates_host_and_unique_id(hass):
     assert entry.data[CONF_HOST] == "http://new.local"
     assert entry.title == "http://new.local"
     assert entry.unique_id == "http://new.local_user"
+    assert entry.options == {CONF_UPDATE_INTERVAL: 5}
 
 
 async def test_reconfigure_rejects_another_configured_account(hass):
@@ -221,12 +223,14 @@ async def test_reconfigure_rejects_another_configured_account(hass):
                 CONF_HOST: "other.local",
                 CONF_PASSWORD: "password",
                 CONF_USERNAME: "user",
+                CONF_UPDATE_INTERVAL: 7,
             },
         )
 
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "already_configured"}
     assert entry.unique_id == "http://old.local_user"
+    assert entry.options == {}
 
 
 async def test_subentry_reconfigure_removes_disabled_devices(hass):
@@ -239,6 +243,7 @@ async def test_subentry_reconfigure_removes_disabled_devices(hass):
             CONF_USERNAME: "user",
         },
         version=5,
+        options={CONF_UPDATE_INTERVAL: 7},
         subentries_data=[
             {
                 "subentry_type": SUBENTRY_TYPE_SYSTEM,
@@ -327,7 +332,6 @@ async def test_subentry_reconfigure_removes_disabled_devices(hass):
             {
                 CONF_CONTAINERS: False,
                 CONF_NETWORK_PROBES: False,
-                CONF_UPDATE_INTERVAL: 5,
             },
         )
         await hass.async_block_till_done()
@@ -337,10 +341,9 @@ async def test_subentry_reconfigure_removes_disabled_devices(hass):
     assert subentry.data == {
         CONF_CONTAINERS: False,
         CONF_NETWORK_PROBES: False,
-        CONF_UPDATE_INTERVAL: 5,
     }
     assert coordinator._containers_enabled("system") is False
-    assert entry.runtime_data.update_interval == timedelta(minutes=5)
+    assert entry.runtime_data.update_interval == timedelta(minutes=7)
     assert device_registry.async_get(container.id) is None
     assert (
         device_registry.async_get_device_by_identifier(
