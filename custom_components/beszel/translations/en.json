@@ -22,14 +22,12 @@
         "data": {
           "host": "Host",
           "username": "Username",
-          "password": "Password",
-          "update_interval": "Update Interval"
+          "password": "Password"
         },
         "data_description": {
           "host": "The URL or IP address of the Beszel Hub.",
           "username": "The Beszel Hub username or email address.",
-          "password": "The Beszel Hub password.",
-          "update_interval": "How often to fetch statistics from the Beszel Hub. Longer intervals store fewer states in the recorder."
+          "password": "The Beszel Hub password."
         }
       },
       "user": {
@@ -42,6 +40,19 @@
           "host": "The URL or IP address of the Beszel Hub.",
           "username": "The Beszel Hub username or email address.",
           "password": "The Beszel Hub password."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options",
+        "data": {
+          "update_interval": "Update Interval"
+        },
+        "data_description": {
+          "update_interval": "How often to fetch statistics from the Beszel Hub. Longer intervals store fewer states in the recorder."
         }
       }
     }
