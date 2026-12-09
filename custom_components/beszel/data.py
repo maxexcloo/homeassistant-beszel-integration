@@ -9,6 +9,7 @@ from .const import (
     DEFAULT_UPDATE_INTERVAL,
 )
 
+
 def as_number(value):
     """Return a float, or None for a missing or malformed Beszel value."""
     try:
@@ -16,9 +17,11 @@ def as_number(value):
     except TypeError, ValueError:
         return None
 
+
 def probe_max_age(interval):
     """Return how many seconds a probe sample stays fresh for its interval."""
     return max(300, (as_number(interval) or 0) + 120)
+
 
 def system_defaults():
     """Return the default per-system options."""

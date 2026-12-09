@@ -67,6 +67,7 @@ SUBENTRY_OPTIONS_SCHEMA = vol.Schema(
     }
 )
 
+
 async def _async_validate_input(hass, data):
     """Return form errors for Beszel connection details."""
     api_client = BeszelApiClient(
@@ -88,6 +89,7 @@ async def _async_validate_input(hass, data):
         return {"base": "unknown"}
     return {}
 
+
 async def _async_list_systems(hass, data):
     """List Hub systems to seed subentries; tolerate discovery failures."""
     api_client = BeszelApiClient(
@@ -106,6 +108,7 @@ async def _async_list_systems(hass, data):
         for system in systems
         if isinstance(system, dict) and system.get("id") is not None
     ]
+
 
 class BeszelConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Beszel."""
@@ -207,6 +210,7 @@ class BeszelConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="user", data_schema=STEP_USER_DATA_SCHEMA, errors=errors
         )
+
 
 class BeszelSystemSubentryFlowHandler(ConfigSubentryFlow):
     """Handle adding a Beszel system as a subentry."""

@@ -27,6 +27,7 @@ from .entity import container_identifier, device_identifier, network_probes_iden
 
 _LOGGER = logging.getLogger(__name__)
 
+
 async def async_setup_entry(hass, entry):
     """Set up Beszel from a config entry."""
     api_client = BeszelApiClient(
@@ -51,6 +52,7 @@ async def async_setup_entry(hass, entry):
 
     return True
 
+
 def _automatic_disk_entities(hass, entry):
     """Return registry IDs of disk entities whose entity IDs are still automatic."""
     registry = er.async_get(hass)
@@ -64,6 +66,7 @@ def _automatic_disk_entities(hass, entry):
         == registry_entry.entity_id
     ]
 
+
 def _async_restore_automatic_entity_ids(hass, registry_ids):
     """Follow disk name changes for entity IDs that were automatic before setup."""
     registry = er.async_get(hass)
@@ -74,6 +77,7 @@ def _async_restore_automatic_entity_ids(hass, registry_ids):
             registry.async_update_entity(
                 registry_entry.entity_id, new_entity_id=entity_id
             )
+
 
 def _async_remove_disabled_devices(hass, entry, coordinator):
     """Remove devices, and their entities, for disabled per-system switches."""
@@ -104,6 +108,7 @@ def _async_remove_disabled_devices(hass, entry, coordinator):
         ):
             device_registry.async_remove_device(device.id)
 
+
 def _system_id_from_device(entry_id, device):
     """Return the system ID encoded in a Beszel device identifier, if any."""
     for domain, identifier in device.identifiers:
@@ -114,6 +119,7 @@ def _system_id_from_device(entry_id, device):
             return None
         return suffix.split("_", 1)[0]
     return None
+
 
 async def async_migrate_entry(hass, entry):
     """Migrate Beszel entries, including per-system config subentries."""
@@ -192,9 +198,11 @@ async def async_migrate_entry(hass, entry):
 
     return True
 
+
 async def async_unload_entry(hass, entry):
     """Unload a config entry."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
 
 async def async_remove_config_entry_device(hass, entry, device_entry):
     """Allow removing devices for systems the Beszel Hub no longer reports."""
