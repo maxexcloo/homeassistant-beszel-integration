@@ -95,13 +95,8 @@ class BeszelDataUpdateCoordinator(DataUpdateCoordinator):
 
     @staticmethod
     def _update_interval_minutes(config_entry):
-        """Use the fastest interval across subentries."""
-        configured = [
-            subentry.data[CONF_UPDATE_INTERVAL]
-            for subentry in config_entry.subentries.values()
-            if isinstance(subentry.data.get(CONF_UPDATE_INTERVAL), int)
-        ]
-        return min(configured) if configured else DEFAULT_UPDATE_INTERVAL
+        """Use the Hub-wide polling interval stored on the entry."""
+        return config_entry.options.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL)
 
     def subentry_for_system(self, system_id):
         """Return the subentry a system belongs to, if any."""
@@ -143,19 +138,31 @@ class BeszelDataUpdateCoordinator(DataUpdateCoordinator):
                 return {}
 
             self._warn_about_missing_subentries(systems)
-            scope = f"{scope} for systems {_system_names(systems)}"
+            configured = {
+                str(subentry.unique_id)
+                for subentry in self.config_entry.subentries.values()
+            }
+            monitored = [
+                system for system in systems if str(system["id"]) in configured
+            ]
+            if not monitored:
+                _LOGGER.info(
+                    "No configured systems on Beszel Hub %s", self.api_client.host
+                )
+                return {}
+            scope = f"{scope} for systems {_system_names(monitored)}"
             containers, details, probes, smart_devices, records = await asyncio.gather(
-                self._fetch_containers(systems),
-                self._fetch_system_details(systems),
-                self._fetch_network_probes(systems),
+                self._fetch_containers(monitored),
+                self._fetch_system_details(monitored),
+                self._fetch_network_probes(monitored),
                 self._fetch_grouped_records(
-                    systems,
+                    monitored,
                     self.api_client.async_get_smart_devices,
                     "smart_devices",
                     "S.M.A.R.T. reports",
                 ),
                 self._fetch_optional(
-                    systems,
+                    monitored,
                     partial(
                         self.api_client.async_get_latest_system_stats,
                         dt_util.utcnow() - STATS_MAX_AGE,
@@ -170,7 +177,7 @@ class BeszelDataUpdateCoordinator(DataUpdateCoordinator):
                 stats_created_key = "stats_created"
 
             all_system_data = {}
-            for system in systems:
+            for system in monitored:
                 system_id = system["id"]
                 record = records.get(system_id, {})
                 all_system_data[system_id] = {
