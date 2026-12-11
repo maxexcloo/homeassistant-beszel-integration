@@ -107,6 +107,8 @@ def create_network_probe_sensors(coordinator, known_unique_ids):
 class BeszelNetworkProbeSensor(BeszelEntity, SensorEntity):
     """A probe measurement belonging to the Hub's Network Probes device."""
 
+    _beszel_hub_level = True
+
     def __init__(self, coordinator, system_id, monitor_id, description):
         """Initialise the sensor with stable Hub, system and monitor identities."""
         super().__init__(coordinator, system_id)

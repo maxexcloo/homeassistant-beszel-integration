@@ -68,13 +68,65 @@ class BeszelDataUpdateCoordinator(DataUpdateCoordinator):
             config_entry=config_entry,
             name=DOMAIN,
             update_interval=timedelta(
-                minutes=config_entry.options.get(
-                    CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL
-                )
+                minutes=self._update_interval_minutes(config_entry)
             ),
         )
         self._details = {}
         self.api_client = api_client
+        self._warned_missing_subentries = set()
+
+    def _warn_about_missing_subentries(self, systems):
+        """Point users to the add-system flow for Hub systems without a subentry."""
+        configured = {
+            subentry.unique_id for subentry in self.config_entry.subentries.values()
+        }
+        for system in systems:
+            system_id = str(system["id"])
+            if system_id in configured or system_id in self._warned_missing_subentries:
+                continue
+            self._warned_missing_subentries.add(system_id)
+            _LOGGER.warning(
+                "Beszel Hub %s reports system %s (%s) with no config subentry; "
+                "add it via the Add System flow to monitor it",
+                self.api_client.host,
+                system.get("name", system_id),
+                system_id,
+            )
+
+    @staticmethod
+    def _update_interval_minutes(config_entry):
+        """Use the Hub-wide polling interval stored on the entry."""
+        return config_entry.options.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL)
+
+    def subentry_for_system(self, system_id):
+        """Return the subentry a system belongs to, if any."""
+        return next(
+            (
+                subentry
+                for subentry in self.config_entry.subentries.values()
+                if subentry.unique_id == str(system_id)
+            ),
+            None,
+        )
+
+    def subentry_id_for_system(self, system_id):
+        """Return the subentry ID a system belongs to, if any."""
+        subentry = self.subentry_for_system(system_id)
+        return subentry.subentry_id if subentry is not None else None
+
+    def _containers_enabled(self, system_id):
+        """Containers follow the subentry switch, off when there is no subentry."""
+        subentry = self.subentry_for_system(system_id)
+        if subentry is None:
+            return DEFAULT_CONTAINERS
+        return bool(subentry.data.get(CONF_CONTAINERS, DEFAULT_CONTAINERS))
+
+    def _network_probes_enabled(self, system_id):
+        """Network probes follow the subentry switch, off when there is no subentry."""
+        subentry = self.subentry_for_system(system_id)
+        if subentry is None:
+            return DEFAULT_NETWORK_PROBES
+        return bool(subentry.data.get(CONF_NETWORK_PROBES, DEFAULT_NETWORK_PROBES))
 
     async def _async_update_data(self):
         """Fetch data from API endpoint."""
@@ -85,19 +137,32 @@ class BeszelDataUpdateCoordinator(DataUpdateCoordinator):
                 _LOGGER.info("No systems found on Beszel Hub %s", self.api_client.host)
                 return {}
 
-            scope = f"{scope} for systems {_system_names(systems)}"
+            self._warn_about_missing_subentries(systems)
+            configured = {
+                str(subentry.unique_id)
+                for subentry in self.config_entry.subentries.values()
+            }
+            monitored = [
+                system for system in systems if str(system["id"]) in configured
+            ]
+            if not monitored:
+                _LOGGER.info(
+                    "No configured systems on Beszel Hub %s", self.api_client.host
+                )
+                return {}
+            scope = f"{scope} for systems {_system_names(monitored)}"
             containers, details, probes, smart_devices, records = await asyncio.gather(
-                self._fetch_containers(systems),
-                self._fetch_system_details(systems),
-                self._fetch_network_probes(systems),
+                self._fetch_containers(monitored),
+                self._fetch_system_details(monitored),
+                self._fetch_network_probes(monitored),
                 self._fetch_grouped_records(
-                    systems,
+                    monitored,
                     self.api_client.async_get_smart_devices,
                     "smart_devices",
                     "S.M.A.R.T. reports",
                 ),
                 self._fetch_optional(
-                    systems,
+                    monitored,
                     partial(
                         self.api_client.async_get_latest_system_stats,
                         dt_util.utcnow() - STATS_MAX_AGE,
@@ -112,7 +177,7 @@ class BeszelDataUpdateCoordinator(DataUpdateCoordinator):
                 stats_created_key = "stats_created"
 
             all_system_data = {}
-            for system in systems:
+            for system in monitored:
                 system_id = system["id"]
                 record = records.get(system_id, {})
                 all_system_data[system_id] = {
@@ -138,18 +203,22 @@ class BeszelDataUpdateCoordinator(DataUpdateCoordinator):
             raise UpdateFailed(f"Error communicating with {scope}: {err}") from err
 
     async def _fetch_containers(self, systems):
-        """Fetch container reports, reusing the cached reports on failure."""
-        if not self.config_entry.options.get(CONF_CONTAINERS, DEFAULT_CONTAINERS):
+        """Fetch container reports for systems with containers enabled."""
+        enabled = [
+            system for system in systems if self._containers_enabled(system["id"])
+        ]
+        if not enabled:
             return {}
         return await self._fetch_grouped_records(
-            systems, self.api_client.async_get_containers, "containers", "containers"
+            enabled, self.api_client.async_get_containers, "containers", "containers"
         )
 
     async def _fetch_network_probes(self, systems):
         """Fetch probes independently, preserving each failed sample's cache."""
-        if not self.config_entry.options.get(
-            CONF_NETWORK_PROBES, DEFAULT_NETWORK_PROBES
-        ):
+        systems = [
+            system for system in systems if self._network_probes_enabled(system["id"])
+        ]
+        if not systems:
             return {}
         cached = {
             system["id"]: (self.data or {})
@@ -163,7 +232,10 @@ class BeszelDataUpdateCoordinator(DataUpdateCoordinator):
         if monitors is None:
             return cached
 
-        monitors = [monitor for monitor in monitors if monitor.get("system") in cached]
+        enabled_ids = {system["id"] for system in systems}
+        monitors = [
+            monitor for monitor in monitors if monitor.get("system") in enabled_ids
+        ]
         if not monitors:
             return {}
         # Older samples would be unavailable, so fetch only those still fresh enough.

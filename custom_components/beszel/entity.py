@@ -1,8 +1,33 @@
 """Shared entity helpers for the Beszel integration."""
 
+from collections import defaultdict
+
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import ATTR_AGENT_VERSION, ATTR_OS, DOMAIN, MANUFACTURER, OPERATING_SYSTEMS
+
+
+def async_add_entities_by_system(async_add_entities, subentry_id_for_system, entities):
+    """Add entities grouped by the subentry of their system.
+
+    Entities whose system has no subentry are skipped: only systems the user
+    added as a subentry are monitored. Hub-wide entities (which carry no
+    system subentry) are added to the config entry directly. Returns the
+    entities that were actually added.
+    """
+    grouped = defaultdict(list)
+    for entity in entities:
+        if getattr(entity, "_beszel_hub_level", False):
+            grouped[None].append(entity)
+            continue
+        system_id = entity._system_id
+        subentry_id = subentry_id_for_system(system_id)
+        if subentry_id is None:
+            continue
+        grouped[subentry_id].append(entity)
+    for subentry_id, group in grouped.items():
+        async_add_entities(group, config_subentry_id=subentry_id)
+    return [entity for group in grouped.values() for entity in group]
 
 
 def mapping(value):
