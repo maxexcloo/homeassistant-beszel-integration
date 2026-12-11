@@ -5,10 +5,16 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from aiohttp import ClientConnectionError
-from homeassistant.config_entries import SOURCE_REAUTH, SOURCE_USER
+from homeassistant.config_entries import (
+    SOURCE_REAUTH,
+    SOURCE_USER,
+    SubentryFlowContext,
+)
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.beszel.api import BeszelApiAuthError
@@ -17,6 +23,7 @@ from custom_components.beszel.const import (
     CONF_NETWORK_PROBES,
     CONF_UPDATE_INTERVAL,
     DOMAIN,
+    SUBENTRY_TYPE_SYSTEM,
 )
 
 
@@ -164,6 +171,7 @@ async def test_reconfigure_updates_host_and_unique_id(hass):
         },
         title="http://old.local",
         unique_id="http://old.local_user",
+        options={CONF_UPDATE_INTERVAL: 7},
     )
     entry.add_to_hass(hass)
     result = await entry.start_reconfigure_flow(hass)
@@ -188,6 +196,31 @@ async def test_reconfigure_updates_host_and_unique_id(hass):
     assert entry.data[CONF_HOST] == "http://new.local"
     assert entry.title == "http://new.local"
     assert entry.unique_id == "http://new.local_user"
+    assert entry.options == {CONF_UPDATE_INTERVAL: 7}
+
+
+async def test_options_flow_updates_entry_interval(hass):
+    """The entry options flow manages only the Hub-wide update interval."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_HOST: "http://beszel.local",
+            CONF_PASSWORD: "password",
+            CONF_USERNAME: "user",
+        },
+        options={CONF_UPDATE_INTERVAL: 7},
+    )
+    entry.add_to_hass(hass)
+    with patch.object(hass.config_entries, "async_reload", return_value=True):
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        assert result["step_id"] == "init"
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {CONF_UPDATE_INTERVAL: 12}
+        )
+        await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options == {CONF_UPDATE_INTERVAL: 12}
 
 
 async def test_reconfigure_rejects_another_configured_account(hass):
@@ -220,10 +253,11 @@ async def test_reconfigure_rejects_another_configured_account(hass):
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "already_configured"}
     assert entry.unique_id == "http://old.local_user"
+    assert entry.options == {}
 
 
-async def test_options_flow_sets_update_interval_and_removes_disabled_devices(hass):
-    """Options reload the entry with the new polling rate and no disabled devices."""
+async def test_subentry_reconfigure_removes_disabled_devices(hass):
+    """A system's subentry switches gate its container device and probe entities."""
     entry = MockConfigEntry(
         domain=DOMAIN,
         data={
@@ -231,46 +265,117 @@ async def test_options_flow_sets_update_interval_and_removes_disabled_devices(ha
             CONF_PASSWORD: "password",
             CONF_USERNAME: "user",
         },
-        version=3,
+        version=5,
+        options={CONF_UPDATE_INTERVAL: 7},
+        subentries_data=[
+            {
+                "subentry_type": SUBENTRY_TYPE_SYSTEM,
+                "title": "Server",
+                "data": {CONF_CONTAINERS: True, CONF_NETWORK_PROBES: True},
+                "unique_id": "system",
+            }
+        ],
     )
     entry.add_to_hass(hass)
     device_registry = dr.async_get(hass)
-    container = device_registry.async_get_or_create(
-        config_entry_id=entry.entry_id,
-        identifiers={(DOMAIN, f"{entry.entry_id}_system_container_c1")},
-    )
-    probes = device_registry.async_get_or_create(
-        config_entry_id=entry.entry_id,
-        identifiers={(DOMAIN, f"{entry.entry_id}_network_probes")},
-    )
-    system = device_registry.async_get_or_create(
-        config_entry_id=entry.entry_id,
-        identifiers={(DOMAIN, f"{entry.entry_id}_system")},
-    )
+    entity_registry = er.async_get(hass)
+    sample = {
+        "created": int(dt_util.utcnow().timestamp() * 1000),
+        "total_count": 2,
+        "success_count": 1,
+        "res_sum": 12000,
+        "res_min": 12000,
+        "res_max": 12000,
+    }
     with patch("custom_components.beszel.BeszelApiClient", autospec=True) as api_class:
-        api_class.return_value.async_get_systems = AsyncMock(return_value=[])
+        api = api_class.return_value
+        api.host = "http://beszel.local"
+        api.async_get_systems = AsyncMock(
+            return_value=[{"id": "system", "name": "Server", "status": "up"}]
+        )
+        api.async_get_system_details = AsyncMock(return_value={})
+        api.async_get_latest_system_stats = AsyncMock(return_value={})
+        api.async_get_containers = AsyncMock(
+            return_value=[
+                {
+                    "id": "c1",
+                    "system": "system",
+                    "cpu": 1,
+                    "updated": dt_util.utcnow().timestamp() * 1000,
+                }
+            ]
+        )
+        api.async_get_network_monitors = AsyncMock(
+            return_value=[
+                {
+                    "id": "one",
+                    "system": "system",
+                    "target": "example.com",
+                    "protocol": "icmp",
+                    "enabled": True,
+                    "interval": 30,
+                }
+            ]
+        )
+        api.async_get_latest_network_monitor_stats = AsyncMock(
+            return_value={"one": sample}
+        )
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
-        assert entry.runtime_data.update_interval == timedelta(minutes=1)
+        coordinator = entry.runtime_data
+        container = device_registry.async_get_device_by_identifier(
+            (DOMAIN, f"{entry.entry_id}_system_container_c1"), entry.entry_id
+        )
+        assert container is not None
+        assert (
+            device_registry.async_get_device_by_identifier(
+                (DOMAIN, f"{entry.entry_id}_network_probes"), entry.entry_id
+            )
+            is not None
+        )
+        probe_entities = [
+            entity
+            for entity in er.async_entries_for_config_entry(
+                entity_registry, entry.entry_id
+            )
+            if "_probe_" in entity.unique_id
+        ]
+        assert len(probe_entities) == 4
 
-        result = await hass.config_entries.options.async_init(entry.entry_id)
-        result = await hass.config_entries.options.async_configure(
+        subentry = next(iter(entry.subentries.values()))
+        result = await hass.config_entries.subentries.async_init(
+            (entry.entry_id, SUBENTRY_TYPE_SYSTEM),
+            context=SubentryFlowContext(
+                source="reconfigure", subentry_id=subentry.subentry_id
+            ),
+        )
+        assert result["step_id"] == "reconfigure"
+        result = await hass.config_entries.subentries.async_configure(
             result["flow_id"],
             {
                 CONF_CONTAINERS: False,
                 CONF_NETWORK_PROBES: False,
-                CONF_UPDATE_INTERVAL: 5,
             },
         )
         await hass.async_block_till_done()
 
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options == {
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert subentry.data == {
         CONF_CONTAINERS: False,
         CONF_NETWORK_PROBES: False,
-        CONF_UPDATE_INTERVAL: 5,
     }
-    assert entry.runtime_data.update_interval == timedelta(minutes=5)
+    assert coordinator._containers_enabled("system") is False
+    assert entry.runtime_data.update_interval == timedelta(minutes=7)
     assert device_registry.async_get(container.id) is None
-    assert device_registry.async_get(probes.id) is None
-    assert device_registry.async_get(system.id) is not None
+    assert (
+        device_registry.async_get_device_by_identifier(
+            (DOMAIN, f"{entry.entry_id}_network_probes"), entry.entry_id
+        )
+        is None
+    )
+    assert not [
+        entity
+        for entity in er.async_entries_for_config_entry(entity_registry, entry.entry_id)
+        if "_probe_" in entity.unique_id
+    ]

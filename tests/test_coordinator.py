@@ -1,5 +1,6 @@
 """Tests for the Beszel data coordinator."""
 
+from datetime import timedelta
 from unittest.mock import AsyncMock
 
 import pytest
@@ -9,10 +10,30 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.beszel.api import BeszelApiAuthError
-from custom_components.beszel.const import CONF_CONTAINERS, CONF_NETWORK_PROBES, DOMAIN
+from custom_components.beszel.const import (
+    CONF_CONTAINERS,
+    CONF_NETWORK_PROBES,
+    CONF_UPDATE_INTERVAL,
+    DOMAIN,
+    SUBENTRY_TYPE_SYSTEM,
+)
 from custom_components.beszel.coordinator import BeszelDataUpdateCoordinator
 
-ENABLED = {CONF_CONTAINERS: True, CONF_NETWORK_PROBES: True}
+
+def entry_with_systems(*system_ids):
+    """An entry whose system subentries enable containers and probes."""
+    return MockConfigEntry(
+        domain=DOMAIN,
+        subentries_data=[
+            {
+                "subentry_type": SUBENTRY_TYPE_SYSTEM,
+                "title": system_id,
+                "data": {CONF_CONTAINERS: True, CONF_NETWORK_PROBES: True},
+                "unique_id": system_id,
+            }
+            for system_id in system_ids
+        ],
+    )
 
 
 class FakeApiClient:
@@ -52,6 +73,75 @@ class FakeApiClient:
 class TestBeszelDataUpdateCoordinator:
     """Exercise Beszel coordinator update behaviour."""
 
+    async def test_update_interval_comes_from_entry_options(self, hass):
+        """The shared coordinator polls at the Hub-wide entry interval."""
+        coordinator = BeszelDataUpdateCoordinator(
+            hass,
+            api_client=FakeApiClient(),
+            config_entry=MockConfigEntry(
+                domain=DOMAIN,
+                options={CONF_UPDATE_INTERVAL: 7},
+                subentries_data=[
+                    {
+                        "subentry_type": SUBENTRY_TYPE_SYSTEM,
+                        "title": "one",
+                        "data": {CONF_CONTAINERS: True, CONF_NETWORK_PROBES: True},
+                        "unique_id": "one",
+                    },
+                    {
+                        "subentry_type": SUBENTRY_TYPE_SYSTEM,
+                        "title": "two",
+                        "data": {CONF_CONTAINERS: True, CONF_NETWORK_PROBES: True},
+                        "unique_id": "two",
+                    },
+                ],
+            ),
+        )
+        assert coordinator.update_interval == timedelta(minutes=7)
+
+        assert BeszelDataUpdateCoordinator(
+            hass,
+            api_client=FakeApiClient(),
+            config_entry=MockConfigEntry(domain=DOMAIN),
+        ).update_interval == timedelta(minutes=1)
+
+    async def test_missing_subentries_warn_once_with_hub_and_system_names(
+        self, hass, caplog
+    ):
+        """Hub systems without a subentry point to the add-system flow once each."""
+        coordinator = BeszelDataUpdateCoordinator(
+            hass,
+            api_client=FakeApiClient(),
+            config_entry=entry_with_systems("unrelated"),
+        )
+        with caplog.at_level("WARNING", logger="custom_components.beszel.coordinator"):
+            await coordinator.async_refresh()
+            await coordinator.async_refresh()
+        assert (
+            "Beszel Hub http://beszel.local reports system Healthy (healthy) "
+            "with no config subentry" in caplog.text
+        )
+        assert "Failed (failed)" in caplog.text
+        assert caplog.text.count("with no config subentry") == 2
+        assert coordinator.data == {}
+
+    async def test_only_configured_systems_are_fetched(self, hass):
+        """Optional Hub data is never fetched for systems without a subentry."""
+        api = FakeApiClient()
+        api.async_get_system_details = AsyncMock(return_value={})
+        api.async_get_latest_system_stats = AsyncMock(return_value={})
+        api.async_get_smart_devices = AsyncMock(return_value=[])
+        coordinator = BeszelDataUpdateCoordinator(
+            hass,
+            api_client=api,
+            config_entry=entry_with_systems("healthy"),
+        )
+        data = await coordinator._async_update_data()
+        assert set(data) == {"healthy"}
+        api.async_get_system_details.assert_awaited_once()
+        api.async_get_latest_system_stats.assert_awaited_once()
+        api.async_get_smart_devices.assert_awaited_once()
+
     async def test_probe_failures_preserve_cache_and_do_not_block_system_stats(
         self, hass, caplog
     ):
@@ -70,7 +160,7 @@ class TestBeszelDataUpdateCoordinator:
         coordinator = BeszelDataUpdateCoordinator(
             hass,
             api_client=api,
-            config_entry=MockConfigEntry(domain=DOMAIN, options=ENABLED),
+            config_entry=entry_with_systems("healthy"),
         )
         sample = {"created": 1000, "total_count": 1}
         coordinator.data = {
@@ -135,7 +225,7 @@ class TestBeszelDataUpdateCoordinator:
         coordinator = BeszelDataUpdateCoordinator(
             hass,
             api_client=api,
-            config_entry=MockConfigEntry(domain=DOMAIN, options=ENABLED),
+            config_entry=entry_with_systems("healthy"),
         )
         with pytest.raises(ConfigEntryAuthFailed, match=r"beszel\.local"):
             await coordinator._async_update_data()
@@ -150,7 +240,7 @@ class TestBeszelDataUpdateCoordinator:
         coordinator = BeszelDataUpdateCoordinator(
             hass,
             api_client=api,
-            config_entry=MockConfigEntry(domain=DOMAIN, options=ENABLED),
+            config_entry=entry_with_systems("healthy"),
         )
         coordinator.data = {
             "healthy": {"network_probes": {"probe": {"stats": {"total_count": 5}}}}
@@ -178,7 +268,7 @@ class TestBeszelDataUpdateCoordinator:
         coordinator = BeszelDataUpdateCoordinator(
             hass,
             api_client=api,
-            config_entry=MockConfigEntry(domain=DOMAIN),
+            config_entry=entry_with_systems("system"),
         )
         info = (await coordinator._async_update_data())["system"]["info"]
         api.details_available = False
@@ -194,7 +284,7 @@ class TestBeszelDataUpdateCoordinator:
         coordinator = BeszelDataUpdateCoordinator(
             hass,
             api_client=api,
-            config_entry=MockConfigEntry(domain=DOMAIN),
+            config_entry=entry_with_systems("healthy", "failed"),
         )
         data = await coordinator._async_update_data()
         assert data["healthy"]["stats"] == {"cpu": 12.5}
@@ -228,7 +318,7 @@ class TestBeszelDataUpdateCoordinator:
         coordinator = BeszelDataUpdateCoordinator(
             hass,
             api_client=AuthenticationFailureApi(),
-            config_entry=MockConfigEntry(domain=DOMAIN),
+            config_entry=entry_with_systems("system"),
         )
         with pytest.raises(
             ConfigEntryAuthFailed, match=r"beszel\.local for systems Server \(system\)"
@@ -242,7 +332,7 @@ class TestBeszelDataUpdateCoordinator:
         coordinator = BeszelDataUpdateCoordinator(
             hass,
             api_client=api,
-            config_entry=MockConfigEntry(domain=DOMAIN, options=ENABLED),
+            config_entry=entry_with_systems("healthy"),
         )
         with pytest.raises(
             UpdateFailed, match=r"beszel\.local for systems Healthy \(healthy\)"
@@ -262,7 +352,7 @@ class TestBeszelDataUpdateCoordinator:
         coordinator = BeszelDataUpdateCoordinator(
             hass,
             api_client=MissingStatisticsApi(),
-            config_entry=MockConfigEntry(domain=DOMAIN),
+            config_entry=entry_with_systems("system"),
         )
         data = await coordinator._async_update_data()
         assert data["system"]["info"] is None
@@ -288,7 +378,7 @@ class TestBeszelDataUpdateCoordinator:
         coordinator = BeszelDataUpdateCoordinator(
             hass,
             api_client=DetailedApi(),
-            config_entry=MockConfigEntry(domain=DOMAIN),
+            config_entry=entry_with_systems("system"),
         )
         data = await coordinator._async_update_data()
         assert data["system"]["info"]["c"] == 4
@@ -307,11 +397,11 @@ class TestBeszelDataUpdateCoordinator:
         coordinator = BeszelDataUpdateCoordinator(
             hass,
             api_client=api,
-            config_entry=MockConfigEntry(domain=DOMAIN, options=ENABLED),
+            config_entry=entry_with_systems("healthy"),
         )
         data = await coordinator._async_update_data()
         assert data["healthy"]["containers"] == {"c1": container}
-        assert data["failed"]["containers"] == {}
+        assert "failed" not in data
 
         coordinator.data = data
         api.async_get_containers.side_effect = RuntimeError("containers unavailable")
@@ -334,7 +424,17 @@ class TestBeszelDataUpdateCoordinator:
         coordinator = BeszelDataUpdateCoordinator(
             hass,
             api_client=api,
-            config_entry=MockConfigEntry(domain=DOMAIN),
+            config_entry=MockConfigEntry(
+                domain=DOMAIN,
+                subentries_data=[
+                    {
+                        "subentry_type": SUBENTRY_TYPE_SYSTEM,
+                        "title": "Healthy",
+                        "data": {CONF_CONTAINERS: False, CONF_NETWORK_PROBES: False},
+                        "unique_id": "healthy",
+                    }
+                ],
+            ),
         )
         data = await coordinator._async_update_data()
         assert data["healthy"]["containers"] == {}
