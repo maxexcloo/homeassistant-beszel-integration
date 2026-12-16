@@ -32,7 +32,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
             BeszelSmartProblem(coordinator, system_id, disk_id, SMART_HEALTH)
             for system_id, system in coordinator.data.items()
             for disk_id in system.get("smart_devices", {})
-            if smart_unique_id(coordinator, system_id, disk_id, SMART_HEALTH.key)
+            if smart_unique_id(coordinator, system_id, disk_id, SMART_HEALTH)
             not in known_unique_ids
         ]
         if new_entities:
