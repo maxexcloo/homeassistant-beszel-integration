@@ -66,10 +66,12 @@ def _disk_label(disk, disk_id):
     )
 
 
-def smart_unique_id(coordinator, system_id, disk_id, key):
+def smart_unique_id(coordinator, system_id, disk_id, description):
     """Return an entity ID scoped to the Hub, system and stable disk record."""
     return entity_unique_id(
-        coordinator.config_entry.entry_id, system_id, f"smart_{disk_id}_{key}"
+        coordinator.config_entry.entry_id,
+        system_id,
+        f"smart_{disk_id}_{description.key}",
     )
 
 
@@ -80,7 +82,7 @@ def create_smart_sensors(coordinator, known_unique_ids):
         for disk_id, disk in system.get("smart_devices", {}).items():
             for description in SMART_SENSOR_DESCRIPTIONS:
                 unique_id = smart_unique_id(
-                    coordinator, system_id, disk_id, description.key
+                    coordinator, system_id, disk_id, description
                 )
                 if (
                     unique_id not in known_unique_ids
@@ -101,7 +103,7 @@ class BeszelSmartEntity(BeszelEntity):
         self.entity_description = description
         self._disk_id = disk_id
         self._attr_unique_id = smart_unique_id(
-            coordinator, system_id, disk_id, description.key
+            coordinator, system_id, disk_id, description
         )
         self._attr_translation_placeholders = {"disk": _disk_label(self.disk, disk_id)}
 
