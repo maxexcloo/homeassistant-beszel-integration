@@ -865,10 +865,7 @@ class BeszelSensor(BeszelCoordinatorSensor):
     @property
     def icon(self):
         """Return the sensor icon."""
-        if (
-            self.entity_description.key == ATTR_OS
-            and self.entity_description.data_source == "info"
-        ):
+        if self.entity_description.key == ATTR_OS:
             info = mapping(self.system_data.get("info"))
             return os_icon(info.get(ATTR_OS))
         return None
