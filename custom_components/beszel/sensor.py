@@ -161,9 +161,9 @@ def _used_percent(data, total_key, used_key):
     """Return a percentage only when both source values are reported."""
     total = as_number(data.get(total_key))
     used = as_number(data.get(used_key))
-    if total is None or used is None:
+    if not total or used is None:
         return None
-    return used / total * 100 if total else 0
+    return used / total * 100
 
 
 def _normalise_value(value, native_unit):
