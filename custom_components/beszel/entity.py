@@ -2,7 +2,15 @@
 
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import ATTR_AGENT_VERSION, ATTR_OS, DOMAIN, MANUFACTURER, OPERATING_SYSTEMS
+from .const import ATTR_AGENT_VERSION, ATTR_OS, DOMAIN, MANUFACTURER
+
+# Beszel OS type codes mapped to display names and icons.
+_OPERATING_SYSTEMS = {
+    0: ("Linux", "mdi:linux"),
+    1: ("Darwin (macOS)", "mdi:apple"),
+    2: ("Windows", "mdi:microsoft-windows"),
+    3: ("FreeBSD", "mdi:freebsd"),
+}
 
 
 def mapping(value):
@@ -32,12 +40,12 @@ def network_probes_identifier(entry_id):
 
 def os_name(value):
     """Return the operating-system name for a Beszel type code."""
-    return OPERATING_SYSTEMS.get(value, (None, None))[0]
+    return _OPERATING_SYSTEMS.get(value, (None, None))[0]
 
 
 def os_icon(value):
     """Return the operating-system icon for a Beszel type code."""
-    return OPERATING_SYSTEMS.get(value, (None, None))[1]
+    return _OPERATING_SYSTEMS.get(value, (None, None))[1]
 
 
 def device_details(system_id, system_data):

@@ -2,37 +2,21 @@
 
 Monitor Beszel systems, containers and network probes in Home Assistant.
 
-Requires Home Assistant 2026.12.2 or newer and Beszel 0.18.0 or newer.
+Requires Beszel 0.18.0 or newer; see [hacs.json](hacs.json) for the minimum Home
+Assistant version.
 
 ## Installation
 
-### HACS
+Add this repository as a custom integration repository in HACS, download
+**Beszel**, and restart Home Assistant.
 
-1. Open **HACS → Integrations → Custom repositories**.
-2. Add `https://github.com/maxexcloo/homeassistant-beszel-integration`.
-3. Select the **Integration** category.
-4. Install **Beszel** and restart Home Assistant.
-
-### Manual
-
-From a checkout of this repository, copy the integration into your Home Assistant
-configuration directory:
-
-```sh
-mkdir -p /config/custom_components/beszel
-cp -R custom_components/beszel/. /config/custom_components/beszel/
-```
-
-Restart Home Assistant after copying the files.
+For manual installation, copy `custom_components/beszel/` into your Home
+Assistant `config/custom_components/` directory and restart.
 
 ## Configuration
 
 Open **Settings → Devices & Services → Add Integration**, search for **Beszel**,
-and enter:
-
-- **Host**: The Beszel Hub URL, such as `http://192.168.1.100:8090`.
-- **Username**: The Hub username or email address.
-- **Password**: The Hub password.
+and enter your Beszel Hub URL, username (or email) and password.
 
 To monitor more disks, configure the Beszel agent using the
 [additional disks guide](https://beszel.dev/guide/additional-disks). Network

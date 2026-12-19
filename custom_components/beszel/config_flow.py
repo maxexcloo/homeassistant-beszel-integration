@@ -15,7 +15,7 @@ from homeassistant.helpers.selector import (
     NumberSelectorMode,
 )
 
-from .api import BeszelApiAuthError, BeszelApiClient, normalise_host, unique_id
+from .api import BeszelApiAuthError, BeszelApiClient, normalise_host
 from .const import (
     CONF_CONTAINERS,
     CONF_NETWORK_PROBES,
@@ -55,6 +55,11 @@ OPTIONS_SCHEMA = vol.Schema(
         ),
     }
 )
+
+
+def _entry_unique_id(host, username):
+    """Return the config entry unique ID for a normalised Beszel Hub URL."""
+    return f"{host}_{username}"
 
 
 async def _async_validate_input(hass, data):
@@ -120,9 +125,8 @@ class BeszelConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             errors = await _async_validate_input(self.hass, user_input)
             if not errors:
-                entry_unique_id = unique_id(
-                    user_input[CONF_HOST], user_input[CONF_USERNAME]
-                )
+                host = normalise_host(user_input[CONF_HOST])
+                entry_unique_id = _entry_unique_id(host, user_input[CONF_USERNAME])
                 existing_entry = (
                     self.hass.config_entries.async_entry_for_domain_unique_id(
                         DOMAIN, entry_unique_id
@@ -131,7 +135,6 @@ class BeszelConfigFlow(ConfigFlow, domain=DOMAIN):
                 if existing_entry and existing_entry.entry_id != entry.entry_id:
                     errors["base"] = "already_configured"
                 else:
-                    host = normalise_host(user_input[CONF_HOST])
                     return self.async_update_reload_and_abort(
                         entry,
                         unique_id=entry_unique_id,
@@ -154,11 +157,11 @@ class BeszelConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             errors = await _async_validate_input(self.hass, user_input)
             if not errors:
+                host = normalise_host(user_input[CONF_HOST])
                 await self.async_set_unique_id(
-                    unique_id(user_input[CONF_HOST], user_input[CONF_USERNAME])
+                    _entry_unique_id(host, user_input[CONF_USERNAME])
                 )
                 self._abort_if_unique_id_configured()
-                host = normalise_host(user_input[CONF_HOST])
                 return self.async_create_entry(
                     title=host, data={**user_input, CONF_HOST: host}
                 )

@@ -26,53 +26,10 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     ATTR_AGENT_VERSION,
-    ATTR_BANDWIDTH,
-    ATTR_BATTERY,
     ATTR_CORES,
     ATTR_CPU_MODEL,
-    ATTR_CPU_PERCENT,
-    ATTR_DASHBOARD_TEMPERATURE,
-    ATTR_DISK_IO,
-    ATTR_DISK_IO_STATS,
-    ATTR_DISK_PERCENT,
-    ATTR_DISK_READ_PS_MB,
-    ATTR_DISK_TOTAL_GB,
-    ATTR_DISK_USED_GB,
-    ATTR_DISK_WRITE_PS_MB,
-    ATTR_EXTRA_FS,
-    ATTR_FS_DISK_IO_STATS,
-    ATTR_FS_DISK_PERCENT,
-    ATTR_FS_DISK_READ_BYTES,
-    ATTR_FS_DISK_READ_PS_MB,
-    ATTR_FS_DISK_TOTAL_GB,
-    ATTR_FS_DISK_USED_GB,
-    ATTR_FS_DISK_WRITE_BYTES,
-    ATTR_FS_DISK_WRITE_PS_MB,
-    ATTR_GPU_DATA,
-    ATTR_GPU_MEM_TOTAL_MB,
-    ATTR_GPU_MEM_USED_MB,
-    ATTR_GPU_NAME,
-    ATTR_GPU_POWER_PACKAGE_W,
-    ATTR_GPU_POWER_W,
-    ATTR_GPU_USAGE_PERCENT,
     ATTR_KERNEL_VERSION,
-    ATTR_LOAD_AVERAGE,
-    ATTR_MEM_BUFF_CACHE_GB,
-    ATTR_MEM_PERCENT,
-    ATTR_MEM_TOTAL_GB,
-    ATTR_MEM_USED_GB,
-    ATTR_MEM_ZFS_ARC_GB,
-    ATTR_NET_RECV_PS_MB,
-    ATTR_NET_SENT_PS_MB,
     ATTR_OS,
-    ATTR_PACKAGE_UPDATES,
-    ATTR_SERVICES,
-    ATTR_SWAP_PERCENT,
-    ATTR_SWAP_TOTAL_GB,
-    ATTR_SWAP_USED_GB,
-    ATTR_TEMPERATURES,
-    ATTR_THREADS,
-    ATTR_UPTIME,
     STATS_MAX_AGE,
 )
 from .container import container_details, create_container_sensors
@@ -135,7 +92,7 @@ def _megabytes_per_second(value):
 
 def _has_battery(data):
     """Return whether Beszel reports a battery."""
-    values = data.get(ATTR_BATTERY)
+    values = data.get("bat")
     return (
         isinstance(values, (list, tuple))
         and len(values) >= 2
@@ -145,13 +102,13 @@ def _has_battery(data):
 
 def _battery_percent(data):
     """Return the Beszel battery percentage."""
-    value = as_number(_array_item(data, ATTR_BATTERY, 0))
+    value = as_number(_array_item(data, "bat", 0))
     return value if _has_battery(data) else None
 
 
 def _battery_state(data):
     """Return the Beszel battery charge state."""
-    value = as_number(_array_item(data, ATTR_BATTERY, 1))
+    value = as_number(_array_item(data, "bat", 1))
     if value is None or not _has_battery(data):
         return None
     return _BATTERY_STATES.get(round(value), _BATTERY_STATES[0])
@@ -176,7 +133,7 @@ def _normalise_value(value, native_unit):
 
 def _uptime_value(data):
     """Return a valid duration from a Beszel uptime value."""
-    seconds = as_number(data.get(ATTR_UPTIME))
+    seconds = as_number(data.get("u"))
     if seconds is None or seconds < 0:
         return None
     return int(seconds) if seconds.is_integer() else seconds
@@ -207,7 +164,7 @@ def _temperature_name(key):
 
 def _temperature_value(system_data, key):
     """Return a Beszel temperature in degrees Celsius."""
-    temperatures = mapping(mapping(system_data.get("stats")).get(ATTR_TEMPERATURES))
+    temperatures = mapping(mapping(system_data.get("stats")).get("t"))
     return as_number(temperatures.get(key))
 
 
@@ -259,19 +216,19 @@ INFO_SENSOR_DESCRIPTIONS = (
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
     BeszelSensorDescription(
-        key=ATTR_THREADS,
+        key="t",
         translation_key="cpu_threads",
         data_source="info",
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
     BeszelSensorDescription(
-        key=ATTR_DASHBOARD_TEMPERATURE,
+        key="dt",
         translation_key="dashboard_temperature",
         data_source="info",
         device_class=SensorDeviceClass.TEMPERATURE,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: as_number(data.get(ATTR_DASHBOARD_TEMPERATURE)),
+        value_fn=lambda data: as_number(data.get("dt")),
     ),
     BeszelSensorDescription(
         key="failed_services",
@@ -279,7 +236,7 @@ INFO_SENSOR_DESCRIPTIONS = (
         data_source="info",
         entity_category=EntityCategory.DIAGNOSTIC,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _array_item(data, ATTR_SERVICES, 1),
+        value_fn=lambda data: _array_item(data, "sv", 1),
     ),
     BeszelSensorDescription(
         key=ATTR_KERNEL_VERSION,
@@ -301,7 +258,7 @@ INFO_SENSOR_DESCRIPTIONS = (
         data_source="info",
         entity_category=EntityCategory.DIAGNOSTIC,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _array_item(data, ATTR_PACKAGE_UPDATES, 0),
+        value_fn=lambda data: _array_item(data, "pu", 0),
     ),
     BeszelSensorDescription(
         key="security_updates",
@@ -309,7 +266,7 @@ INFO_SENSOR_DESCRIPTIONS = (
         data_source="info",
         entity_category=EntityCategory.DIAGNOSTIC,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _array_item(data, ATTR_PACKAGE_UPDATES, 1),
+        value_fn=lambda data: _array_item(data, "pu", 1),
     ),
     BeszelSensorDescription(
         key="services",
@@ -317,10 +274,10 @@ INFO_SENSOR_DESCRIPTIONS = (
         data_source="info",
         entity_category=EntityCategory.DIAGNOSTIC,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _array_item(data, ATTR_SERVICES, 0),
+        value_fn=lambda data: _array_item(data, "sv", 0),
     ),
     BeszelSensorDescription(
-        key=ATTR_UPTIME,
+        key="u",
         translation_key="uptime",
         entity_registry_enabled_default=True,
         data_source="info",
@@ -348,7 +305,7 @@ STATS_SENSOR_DESCRIPTIONS = (
         value_fn=_battery_state,
     ),
     BeszelSensorDescription(
-        key=ATTR_CPU_PERCENT,
+        key="cpu",
         translation_key="cpu_usage",
         entity_registry_enabled_default=True,
         native_unit_of_measurement=PERCENTAGE,
@@ -359,7 +316,7 @@ STATS_SENSOR_DESCRIPTIONS = (
         translation_key="disk_io_utilisation",
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: as_number(_array_item(data, ATTR_DISK_IO_STATS, 2)),
+        value_fn=lambda data: as_number(_array_item(data, "dios", 2)),
     ),
     BeszelSensorDescription(
         key="disk_read_await_ms",
@@ -367,39 +324,39 @@ STATS_SENSOR_DESCRIPTIONS = (
         device_class=SensorDeviceClass.DURATION,
         native_unit_of_measurement=UnitOfTime.MILLISECONDS,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: as_number(_array_item(data, ATTR_DISK_IO_STATS, 3)),
+        value_fn=lambda data: as_number(_array_item(data, "dios", 3)),
     ),
     BeszelSensorDescription(
-        key=ATTR_DISK_READ_PS_MB,
+        key="dr",
         translation_key="disk_read_speed",
         device_class=SensorDeviceClass.DATA_RATE,
         native_unit_of_measurement=UnitOfDataRate.MEGABYTES_PER_SECOND,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _megabytes_per_second(_array_item(data, ATTR_DISK_IO, 0)),
+        value_fn=lambda data: _megabytes_per_second(_array_item(data, "dio", 0)),
     ),
     BeszelSensorDescription(
         key="disk_read_time_percent",
         translation_key="disk_read_time",
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: as_number(_array_item(data, ATTR_DISK_IO_STATS, 0)),
+        value_fn=lambda data: as_number(_array_item(data, "dios", 0)),
     ),
     BeszelSensorDescription(
-        key=ATTR_DISK_TOTAL_GB,
+        key="d",
         translation_key="disk_total",
         device_class=SensorDeviceClass.DATA_SIZE,
         entity_category=EntityCategory.DIAGNOSTIC,
         native_unit_of_measurement=UnitOfInformation.GIGABYTES,
     ),
     BeszelSensorDescription(
-        key=ATTR_DISK_PERCENT,
+        key="dp",
         translation_key="disk_usage",
         entity_registry_enabled_default=True,
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
     ),
     BeszelSensorDescription(
-        key=ATTR_DISK_USED_GB,
+        key="du",
         translation_key="disk_used",
         device_class=SensorDeviceClass.DATA_SIZE,
         native_unit_of_measurement=UnitOfInformation.GIGABYTES,
@@ -410,7 +367,7 @@ STATS_SENSOR_DESCRIPTIONS = (
         translation_key="disk_weighted_io",
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: as_number(_array_item(data, ATTR_DISK_IO_STATS, 5)),
+        value_fn=lambda data: as_number(_array_item(data, "dios", 5)),
     ),
     BeszelSensorDescription(
         key="disk_write_await_ms",
@@ -418,22 +375,22 @@ STATS_SENSOR_DESCRIPTIONS = (
         device_class=SensorDeviceClass.DURATION,
         native_unit_of_measurement=UnitOfTime.MILLISECONDS,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: as_number(_array_item(data, ATTR_DISK_IO_STATS, 4)),
+        value_fn=lambda data: as_number(_array_item(data, "dios", 4)),
     ),
     BeszelSensorDescription(
-        key=ATTR_DISK_WRITE_PS_MB,
+        key="dw",
         translation_key="disk_write_speed",
         device_class=SensorDeviceClass.DATA_RATE,
         native_unit_of_measurement=UnitOfDataRate.MEGABYTES_PER_SECOND,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _megabytes_per_second(_array_item(data, ATTR_DISK_IO, 1)),
+        value_fn=lambda data: _megabytes_per_second(_array_item(data, "dio", 1)),
     ),
     BeszelSensorDescription(
         key="disk_write_time_percent",
         translation_key="disk_write_time",
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: as_number(_array_item(data, ATTR_DISK_IO_STATS, 1)),
+        value_fn=lambda data: as_number(_array_item(data, "dios", 1)),
     ),
     *(
         BeszelSensorDescription(
@@ -441,65 +398,61 @@ STATS_SENSOR_DESCRIPTIONS = (
             translation_key=f"load_average_{minutes}m",
             state_class=SensorStateClass.MEASUREMENT,
             value_fn=lambda data, index=index: as_number(
-                _array_item(data, ATTR_LOAD_AVERAGE, index)
+                _array_item(data, "la", index)
             ),
         )
         for index, minutes in enumerate((1, 5, 15))
     ),
     BeszelSensorDescription(
-        key=ATTR_MEM_BUFF_CACHE_GB,
+        key="mb",
         translation_key="memory_buffer_cache",
         device_class=SensorDeviceClass.DATA_SIZE,
         native_unit_of_measurement=UnitOfInformation.GIGABYTES,
         state_class=SensorStateClass.MEASUREMENT,
     ),
     BeszelSensorDescription(
-        key=ATTR_MEM_TOTAL_GB,
+        key="m",
         translation_key="memory_total",
         device_class=SensorDeviceClass.DATA_SIZE,
         entity_category=EntityCategory.DIAGNOSTIC,
         native_unit_of_measurement=UnitOfInformation.GIGABYTES,
     ),
     BeszelSensorDescription(
-        key=ATTR_MEM_PERCENT,
+        key="mp",
         translation_key="memory_usage",
         entity_registry_enabled_default=True,
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
     ),
     BeszelSensorDescription(
-        key=ATTR_MEM_USED_GB,
+        key="mu",
         translation_key="memory_used",
         device_class=SensorDeviceClass.DATA_SIZE,
         native_unit_of_measurement=UnitOfInformation.GIGABYTES,
         state_class=SensorStateClass.MEASUREMENT,
     ),
     BeszelSensorDescription(
-        key=ATTR_MEM_ZFS_ARC_GB,
+        key="mz",
         translation_key="memory_zfs_arc",
         device_class=SensorDeviceClass.DATA_SIZE,
         native_unit_of_measurement=UnitOfInformation.GIGABYTES,
         state_class=SensorStateClass.MEASUREMENT,
     ),
     BeszelSensorDescription(
-        key=ATTR_NET_RECV_PS_MB,
+        key="nr",
         translation_key="network_received_speed",
         device_class=SensorDeviceClass.DATA_RATE,
         native_unit_of_measurement=UnitOfDataRate.MEGABYTES_PER_SECOND,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _megabytes_per_second(
-            _array_item(data, ATTR_BANDWIDTH, 1)
-        ),
+        value_fn=lambda data: _megabytes_per_second(_array_item(data, "b", 1)),
     ),
     BeszelSensorDescription(
-        key=ATTR_NET_SENT_PS_MB,
+        key="ns",
         translation_key="network_sent_speed",
         device_class=SensorDeviceClass.DATA_RATE,
         native_unit_of_measurement=UnitOfDataRate.MEGABYTES_PER_SECOND,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _megabytes_per_second(
-            _array_item(data, ATTR_BANDWIDTH, 0)
-        ),
+        value_fn=lambda data: _megabytes_per_second(_array_item(data, "b", 0)),
     ),
     BeszelSensorDescription(
         key="status",
@@ -510,23 +463,21 @@ STATS_SENSOR_DESCRIPTIONS = (
         options=["down", "paused", "pending", "unknown", "up"],
     ),
     BeszelSensorDescription(
-        key=ATTR_SWAP_TOTAL_GB,
+        key="s",
         translation_key="swap_total",
         device_class=SensorDeviceClass.DATA_SIZE,
         entity_category=EntityCategory.DIAGNOSTIC,
         native_unit_of_measurement=UnitOfInformation.GIGABYTES,
     ),
     BeszelSensorDescription(
-        key=ATTR_SWAP_PERCENT,
+        key="sp",
         translation_key="swap_usage",
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _used_percent(
-            data, ATTR_SWAP_TOTAL_GB, ATTR_SWAP_USED_GB
-        ),
+        value_fn=lambda data: _used_percent(data, "s", "su"),
     ),
     BeszelSensorDescription(
-        key=ATTR_SWAP_USED_GB,
+        key="su",
         translation_key="swap_used",
         device_class=SensorDeviceClass.DATA_SIZE,
         native_unit_of_measurement=UnitOfInformation.GIGABYTES,
@@ -540,7 +491,7 @@ EXTRA_FS_SENSOR_DESCRIPTIONS = (
         translation_key="filesystem_io_utilisation",
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: as_number(_array_item(data, ATTR_FS_DISK_IO_STATS, 2)),
+        value_fn=lambda data: as_number(_array_item(data, "dios", 2)),
     ),
     BeszelSensorDescription(
         key="read_await_ms",
@@ -548,41 +499,39 @@ EXTRA_FS_SENSOR_DESCRIPTIONS = (
         device_class=SensorDeviceClass.DURATION,
         native_unit_of_measurement=UnitOfTime.MILLISECONDS,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: as_number(_array_item(data, ATTR_FS_DISK_IO_STATS, 3)),
+        value_fn=lambda data: as_number(_array_item(data, "dios", 3)),
     ),
     BeszelSensorDescription(
-        key=ATTR_FS_DISK_READ_PS_MB,
+        key="r",
         translation_key="filesystem_read_speed",
         device_class=SensorDeviceClass.DATA_RATE,
         native_unit_of_measurement=UnitOfDataRate.MEGABYTES_PER_SECOND,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _megabytes_per_second(data.get(ATTR_FS_DISK_READ_BYTES)),
+        value_fn=lambda data: _megabytes_per_second(data.get("rb")),
     ),
     BeszelSensorDescription(
         key="read_time_percent",
         translation_key="filesystem_read_time",
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: as_number(_array_item(data, ATTR_FS_DISK_IO_STATS, 0)),
+        value_fn=lambda data: as_number(_array_item(data, "dios", 0)),
     ),
     BeszelSensorDescription(
-        key=ATTR_FS_DISK_TOTAL_GB,
+        key="d",
         translation_key="filesystem_total",
         device_class=SensorDeviceClass.DATA_SIZE,
         entity_category=EntityCategory.DIAGNOSTIC,
         native_unit_of_measurement=UnitOfInformation.GIGABYTES,
     ),
     BeszelSensorDescription(
-        key=ATTR_FS_DISK_PERCENT,
+        key="dp",
         translation_key="filesystem_usage",
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _used_percent(
-            data, ATTR_FS_DISK_TOTAL_GB, ATTR_FS_DISK_USED_GB
-        ),
+        value_fn=lambda data: _used_percent(data, "d", "du"),
     ),
     BeszelSensorDescription(
-        key=ATTR_FS_DISK_USED_GB,
+        key="du",
         translation_key="filesystem_used",
         device_class=SensorDeviceClass.DATA_SIZE,
         native_unit_of_measurement=UnitOfInformation.GIGABYTES,
@@ -593,7 +542,7 @@ EXTRA_FS_SENSOR_DESCRIPTIONS = (
         translation_key="filesystem_weighted_io",
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: as_number(_array_item(data, ATTR_FS_DISK_IO_STATS, 5)),
+        value_fn=lambda data: as_number(_array_item(data, "dios", 5)),
     ),
     BeszelSensorDescription(
         key="write_await_ms",
@@ -601,56 +550,56 @@ EXTRA_FS_SENSOR_DESCRIPTIONS = (
         device_class=SensorDeviceClass.DURATION,
         native_unit_of_measurement=UnitOfTime.MILLISECONDS,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: as_number(_array_item(data, ATTR_FS_DISK_IO_STATS, 4)),
+        value_fn=lambda data: as_number(_array_item(data, "dios", 4)),
     ),
     BeszelSensorDescription(
-        key=ATTR_FS_DISK_WRITE_PS_MB,
+        key="w",
         translation_key="filesystem_write_speed",
         device_class=SensorDeviceClass.DATA_RATE,
         native_unit_of_measurement=UnitOfDataRate.MEGABYTES_PER_SECOND,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _megabytes_per_second(data.get(ATTR_FS_DISK_WRITE_BYTES)),
+        value_fn=lambda data: _megabytes_per_second(data.get("wb")),
     ),
     BeszelSensorDescription(
         key="write_time_percent",
         translation_key="filesystem_write_time",
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: as_number(_array_item(data, ATTR_FS_DISK_IO_STATS, 1)),
+        value_fn=lambda data: as_number(_array_item(data, "dios", 1)),
     ),
 )
 
 GPU_SENSOR_DESCRIPTIONS = (
     BeszelSensorDescription(
-        key=ATTR_GPU_MEM_TOTAL_MB,
+        key="mt",
         translation_key="gpu_memory_total",
         device_class=SensorDeviceClass.DATA_SIZE,
         entity_category=EntityCategory.DIAGNOSTIC,
         native_unit_of_measurement=UnitOfInformation.MEGABYTES,
     ),
     BeszelSensorDescription(
-        key=ATTR_GPU_MEM_USED_MB,
+        key="mu",
         translation_key="gpu_memory_used",
         device_class=SensorDeviceClass.DATA_SIZE,
         native_unit_of_measurement=UnitOfInformation.MEGABYTES,
         state_class=SensorStateClass.MEASUREMENT,
     ),
     BeszelSensorDescription(
-        key=ATTR_GPU_POWER_PACKAGE_W,
+        key="pp",
         translation_key="gpu_package_power",
         device_class=SensorDeviceClass.POWER,
         native_unit_of_measurement=UnitOfPower.WATT,
         state_class=SensorStateClass.MEASUREMENT,
     ),
     BeszelSensorDescription(
-        key=ATTR_GPU_POWER_W,
+        key="p",
         translation_key="gpu_power_draw",
         device_class=SensorDeviceClass.POWER,
         native_unit_of_measurement=UnitOfPower.WATT,
         state_class=SensorStateClass.MEASUREMENT,
     ),
     BeszelSensorDescription(
-        key=ATTR_GPU_USAGE_PERCENT,
+        key="u",
         translation_key="gpu_usage",
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
@@ -694,17 +643,13 @@ def _create_available_sensors(coordinator, known_unique_ids):
 
         stats = mapping(system_data.get("stats"))
         for parent_key, descriptions, placeholder in (
-            (ATTR_EXTRA_FS, EXTRA_FS_SENSOR_DESCRIPTIONS, "filesystem"),
-            (ATTR_GPU_DATA, GPU_SENSOR_DESCRIPTIONS, "gpu"),
+            ("efs", EXTRA_FS_SENSOR_DESCRIPTIONS, "filesystem"),
+            ("g", GPU_SENSOR_DESCRIPTIONS, "gpu"),
         ):
             items = mapping(stats.get(parent_key))
             for item_key in sorted(items, key=str):
                 item = mapping(items.get(item_key))
-                item_name = (
-                    item.get(ATTR_GPU_NAME) or item_key
-                    if parent_key == ATTR_GPU_DATA
-                    else item_key
-                )
+                item_name = item.get("n") or item_key if parent_key == "g" else item_key
                 for description in descriptions:
                     unique_id = _nested_unique_id(
                         coordinator,
@@ -731,7 +676,7 @@ def _create_available_sensors(coordinator, known_unique_ids):
                         )
                     )
 
-        temperatures = mapping(stats.get(ATTR_TEMPERATURES))
+        temperatures = mapping(stats.get("t"))
         for temperature_name in sorted(temperatures, key=str):
             unique_id = _temperature_unique_id(coordinator, system_id, temperature_name)
             if unique_id in known_unique_ids:

@@ -9,9 +9,6 @@
       "agent_version": {
         "default": "mdi:information-outline"
       },
-      "battery_level": {
-        "default": "mdi:battery"
-      },
       "battery_state": {
         "default": "mdi:battery-charging"
       },
@@ -44,9 +41,6 @@
       },
       "cpu_usage": {
         "default": "mdi:cpu-64-bit"
-      },
-      "dashboard_temperature": {
-        "default": "mdi:thermometer"
       },
       "disk_io_utilisation": {
         "default": "mdi:harddisk"
@@ -194,9 +188,6 @@
       },
       "smart_power_on_hours": {
         "default": "mdi:timer-outline"
-      },
-      "smart_temperature": {
-        "default": "mdi:thermometer"
       },
       "status": {
         "default": "mdi:server-network"

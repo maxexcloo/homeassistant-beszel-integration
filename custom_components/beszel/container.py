@@ -17,17 +17,7 @@ from homeassistant.const import (
 from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
 
-from .const import (
-    ATTR_CONTAINER_CPU,
-    ATTR_CONTAINER_HEALTH,
-    ATTR_CONTAINER_IMAGE,
-    ATTR_CONTAINER_MEMORY,
-    ATTR_CONTAINER_NAME,
-    ATTR_CONTAINER_NET,
-    ATTR_CONTAINER_UPDATED,
-    MANUFACTURER,
-    STATS_MAX_AGE,
-)
+from .const import MANUFACTURER, STATS_MAX_AGE
 from .data import as_number
 from .entity import (
     BeszelEntity,
@@ -41,33 +31,33 @@ HEALTH_STATES = ["none", "starting", "healthy", "unhealthy"]
 
 CONTAINER_SENSOR_DESCRIPTIONS = (
     SensorEntityDescription(
-        key=ATTR_CONTAINER_CPU,
+        key="cpu",
         translation_key="container_cpu_usage",
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
     ),
     SensorEntityDescription(
-        key=ATTR_CONTAINER_HEALTH,
+        key="health",
         translation_key="container_health",
         device_class=SensorDeviceClass.ENUM,
         options=HEALTH_STATES,
     ),
     SensorEntityDescription(
-        key=ATTR_CONTAINER_MEMORY,
+        key="memory",
         translation_key="container_memory_used",
         device_class=SensorDeviceClass.DATA_SIZE,
         native_unit_of_measurement=UnitOfInformation.MEGABYTES,
         state_class=SensorStateClass.MEASUREMENT,
     ),
     SensorEntityDescription(
-        key=ATTR_CONTAINER_NET,
+        key="net",
         translation_key="container_network_speed",
         device_class=SensorDeviceClass.DATA_RATE,
         native_unit_of_measurement=UnitOfDataRate.MEGABYTES_PER_SECOND,
         state_class=SensorStateClass.MEASUREMENT,
     ),
     SensorEntityDescription(
-        key=ATTR_CONTAINER_UPDATED,
+        key="updated",
         translation_key="container_last_report",
         device_class=SensorDeviceClass.TIMESTAMP,
         entity_category=EntityCategory.DIAGNOSTIC,
@@ -78,8 +68,8 @@ CONTAINER_SENSOR_DESCRIPTIONS = (
 def container_details(container_id, container):
     """Return registry details for a container."""
     return {
-        "model": container.get(ATTR_CONTAINER_IMAGE) or None,
-        "name": container.get(ATTR_CONTAINER_NAME) or container_id,
+        "model": container.get("image") or None,
+        "name": container.get("name") or container_id,
     }
 
 
@@ -87,15 +77,15 @@ def _container_value(container, key):
     value = as_number(container.get(key))
     if value is None or value < 0:
         return None
-    if key == ATTR_CONTAINER_HEALTH:
+    if key == "health":
         return HEALTH_STATES[int(value)] if value < len(HEALTH_STATES) else None
-    if key == ATTR_CONTAINER_MEMORY:
+    if key == "memory":
         # Beszel reports binary megabytes.
         return value * 1024**2 / 1_000_000
-    if key == ATTR_CONTAINER_NET:
+    if key == "net":
         # Beszel reports combined sent and received bytes per second.
         return value / 1_000_000
-    if key == ATTR_CONTAINER_UPDATED:
+    if key == "updated":
         return dt_util.utc_from_timestamp(value / 1000) if value else None
     return value
 
@@ -151,9 +141,9 @@ class BeszelContainerSensor(BeszelEntity, SensorEntity):
         """Require a reported container and, for measurements, a fresh report."""
         if not super().available or not self.container:
             return False
-        if self.entity_description.key == ATTR_CONTAINER_UPDATED:
+        if self.entity_description.key == "updated":
             return True
-        updated = _container_value(self.container, ATTR_CONTAINER_UPDATED)
+        updated = _container_value(self.container, "updated")
         return (
             self.is_up
             and updated is not None
