@@ -2,7 +2,8 @@
 
 Monitor Beszel systems, containers and network probes in Home Assistant.
 
-Requires Home Assistant 2026.12.2 or newer and Beszel 0.18.0 or newer.
+Requires Beszel 0.18.0 or newer; see [hacs.json](hacs.json) for the minimum Home
+Assistant version.
 
 ## Installation
 
