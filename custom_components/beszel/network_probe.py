@@ -9,15 +9,7 @@ from homeassistant.components.sensor import (
 from homeassistant.const import PERCENTAGE, UnitOfTime
 from homeassistant.util import dt as dt_util
 
-from .const import (
-    ATTR_PROBE_CREATED,
-    ATTR_PROBE_RES_MAX,
-    ATTR_PROBE_RES_MIN,
-    ATTR_PROBE_RES_SUM,
-    ATTR_PROBE_SUCCESS_COUNT,
-    ATTR_PROBE_TOTAL_COUNT,
-    MANUFACTURER,
-)
+from .const import MANUFACTURER
 from .data import as_number, probe_max_age
 from .entity import (
     BeszelEntity,
@@ -35,14 +27,14 @@ PROBE_SENSOR_DESCRIPTIONS = (
         state_class=SensorStateClass.MEASUREMENT,
     ),
     SensorEntityDescription(
-        key=ATTR_PROBE_RES_MIN,
+        key="res_min",
         translation_key="probe_min_response_time",
         device_class=SensorDeviceClass.DURATION,
         native_unit_of_measurement=UnitOfTime.MILLISECONDS,
         state_class=SensorStateClass.MEASUREMENT,
     ),
     SensorEntityDescription(
-        key=ATTR_PROBE_RES_MAX,
+        key="res_max",
         translation_key="probe_max_response_time",
         device_class=SensorDeviceClass.DURATION,
         native_unit_of_measurement=UnitOfTime.MILLISECONDS,
@@ -59,15 +51,15 @@ PROBE_SENSOR_DESCRIPTIONS = (
 
 def _probe_value(probe, key):
     stats = mapping(probe.get("stats"))
-    total = as_number(stats.get(ATTR_PROBE_TOTAL_COUNT))
-    successes = as_number(stats.get(ATTR_PROBE_SUCCESS_COUNT))
+    total = as_number(stats.get("total_count"))
+    successes = as_number(stats.get("success_count"))
     if total is None or total <= 0 or successes is None or not 0 <= successes <= total:
         return None
     if key == "packet_loss":
         return 100 * (total - successes) / total
     if successes == 0:
         return None
-    value = as_number(stats.get(ATTR_PROBE_RES_SUM if key == "response_time" else key))
+    value = as_number(stats.get("res_sum" if key == "response_time" else key))
     if value is None or value < 0:
         return None
     if key == "response_time":
@@ -140,7 +132,7 @@ class BeszelNetworkProbeSensor(BeszelEntity, SensorEntity):
         probe = self.probe
         if probe.get("enabled") is not True:
             return False
-        created = as_number(mapping(probe.get("stats")).get(ATTR_PROBE_CREATED))
+        created = as_number(mapping(probe.get("stats")).get("created"))
         if created is None or created <= 0:
             return False
         age = dt_util.utcnow().timestamp() - created / 1000

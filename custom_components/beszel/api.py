@@ -25,11 +25,6 @@ def normalise_host(host):
     return host.rstrip("/")
 
 
-def unique_id(host, username):
-    """Return the config entry unique ID for a Beszel Hub account."""
-    return f"{normalise_host(host)}_{username}"
-
-
 class BeszelApiAuthError(Exception):
     """Custom exception for authentication errors."""
 
