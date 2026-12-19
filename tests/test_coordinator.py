@@ -162,26 +162,20 @@ class TestBeszelDataUpdateCoordinator:
         self, hass, caplog
     ):
         """A partial details outage must not clear static sensors."""
-
-        class DetailsFailureApi(FakeApiClient):
-            details_available = True
-
-            async def async_get_systems(self):
-                return [{"id": "system", "name": "Server", "status": "up"}]
-
-            async def async_get_system_details(self):
-                if not self.details_available:
-                    raise RuntimeError("details unavailable")
-                return {"system": {"cores": 4, "cpu": "CPU", "kernel": "k", "os": 0}}
-
-        api = DetailsFailureApi()
+        api = FakeApiClient()
+        api.async_get_systems = AsyncMock(
+            return_value=[{"id": "system", "name": "Server", "status": "up"}]
+        )
+        api.async_get_system_details = AsyncMock(
+            return_value={"system": {"cores": 4, "cpu": "CPU", "kernel": "k", "os": 0}}
+        )
         coordinator = BeszelDataUpdateCoordinator(
             hass,
             api_client=api,
             config_entry=MockConfigEntry(domain=DOMAIN),
         )
         info = (await coordinator._async_update_data())["system"]["info"]
-        api.details_available = False
+        api.async_get_system_details.side_effect = RuntimeError("details unavailable")
         with caplog.at_level("WARNING", logger="custom_components.beszel.coordinator"):
             data = await coordinator._async_update_data()
         assert data["system"]["info"] == info == {"c": 4, "k": "k", "m": "CPU", "os": 0}
@@ -217,17 +211,16 @@ class TestBeszelDataUpdateCoordinator:
         self, hass
     ):
         """An authentication failure for one system is not treated as partial."""
-
-        class AuthenticationFailureApi(FakeApiClient):
-            async def async_get_latest_system_stats(self, since):
-                raise BeszelApiAuthError("expired token")
-
-            async def async_get_systems(self):
-                return [{"id": "system", "name": "Server", "status": "up"}]
-
+        api = FakeApiClient()
+        api.async_get_systems = AsyncMock(
+            return_value=[{"id": "system", "name": "Server", "status": "up"}]
+        )
+        api.async_get_latest_system_stats = AsyncMock(
+            side_effect=BeszelApiAuthError("expired token")
+        )
         coordinator = BeszelDataUpdateCoordinator(
             hass,
-            api_client=AuthenticationFailureApi(),
+            api_client=api,
             config_entry=MockConfigEntry(domain=DOMAIN),
         )
         with pytest.raises(
@@ -251,17 +244,14 @@ class TestBeszelDataUpdateCoordinator:
 
     async def test_missing_statistics_remain_unavailable(self, hass):
         """A missing latest record remains distinct from empty statistics."""
-
-        class MissingStatisticsApi(FakeApiClient):
-            async def async_get_latest_system_stats(self, since):
-                return {}
-
-            async def async_get_systems(self):
-                return [{"id": "system", "name": "Server", "status": "up"}]
-
+        api = FakeApiClient()
+        api.async_get_systems = AsyncMock(
+            return_value=[{"id": "system", "name": "Server", "status": "up"}]
+        )
+        api.async_get_latest_system_stats = AsyncMock(return_value={})
         coordinator = BeszelDataUpdateCoordinator(
             hass,
-            api_client=MissingStatisticsApi(),
+            api_client=api,
             config_entry=MockConfigEntry(domain=DOMAIN),
         )
         data = await coordinator._async_update_data()
@@ -270,24 +260,23 @@ class TestBeszelDataUpdateCoordinator:
 
     async def test_system_details_merge_into_info(self, hass):
         """Static details populate the info mapping for newer hubs."""
-
-        class DetailedApi(FakeApiClient):
-            async def async_get_systems(self):
-                return [{"id": "system", "name": "Server", "status": "up"}]
-
-            async def async_get_system_details(self):
-                return {
-                    "system": {
-                        "cores": 4,
-                        "cpu": "ARM Cortex-A76",
-                        "kernel": "6.1.0-rpi8",
-                        "os": 0,
-                    }
+        api = FakeApiClient()
+        api.async_get_systems = AsyncMock(
+            return_value=[{"id": "system", "name": "Server", "status": "up"}]
+        )
+        api.async_get_system_details = AsyncMock(
+            return_value={
+                "system": {
+                    "cores": 4,
+                    "cpu": "ARM Cortex-A76",
+                    "kernel": "6.1.0-rpi8",
+                    "os": 0,
                 }
-
+            }
+        )
         coordinator = BeszelDataUpdateCoordinator(
             hass,
-            api_client=DetailedApi(),
+            api_client=api,
             config_entry=MockConfigEntry(domain=DOMAIN),
         )
         data = await coordinator._async_update_data()
