@@ -24,6 +24,7 @@ ATTR_KERNEL_VERSION = "k"
 ATTR_OS = "os"
 
 # Shared Beszel smart_devices collection fields
+ATTR_SMART_ATTRIBUTES = "attributes"
 ATTR_SMART_CYCLES = "cycles"
 ATTR_SMART_HOURS = "hours"
 ATTR_SMART_MODEL = "model"
