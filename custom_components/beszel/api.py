@@ -50,6 +50,7 @@ class BeszelApiClient:
     async def async_authenticate(self):
         """Authenticate with the Beszel Hub."""
         last_error = None
+        saw_auth_error = False
         for collection in ("_superusers", "users"):
             try:
                 async with self._session.post(
@@ -64,8 +65,12 @@ class BeszelApiClient:
             except ClientResponseError as err:
                 if err.status not in (400, 401, 403, 404):
                     raise
+                if err.status != 404:
+                    saw_auth_error = True
                 last_error = err
 
+        if not saw_auth_error:
+            raise last_error
         raise BeszelApiAuthError("Authentication failed") from last_error
 
     async def _async_refresh_token(self, rejected_token):

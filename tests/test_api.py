@@ -64,6 +64,14 @@ async def test_invalid_credentials_raise_authentication_failure(client, aioclien
         await client.async_authenticate()
 
 
+async def test_missing_auth_collections_raise_connection_error(client, aioclient_mock):
+    """A server missing both PocketBase auth endpoints is treated as unreachable."""
+    aioclient_mock.post(SUPERUSERS, status=HTTPStatus.NOT_FOUND)
+    aioclient_mock.post(USERS, status=HTTPStatus.NOT_FOUND)
+    with pytest.raises(ClientResponseError):
+        await client.async_authenticate()
+
+
 @pytest.mark.parametrize("status", [408, 429, 500, 503])
 async def test_authentication_failures_are_not_invalid_credentials(
     client, aioclient_mock, status

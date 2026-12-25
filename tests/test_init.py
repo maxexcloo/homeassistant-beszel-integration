@@ -549,3 +549,30 @@ async def test_disk_entities_keep_automatic_entity_ids(hass):
         "sensor.my_disk"
     )
     assert hass.states.get("sensor.server_wd40_1234_temperature").state == "30.0"
+
+
+async def test_diagnostics_handles_unloaded_entry(hass):
+    """Diagnostics returns redacted config without crashing when setup failed."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            "host": "http://beszel.local",
+            "password": "password",
+            "username": "user",
+        },
+        options={CONF_CONTAINERS: False},
+    )
+    entry.add_to_hass(hass)
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+    assert diagnostics == {
+        "config_entry": {
+            "data": {
+                "host": "**REDACTED**",
+                "password": "**REDACTED**",
+                "username": "**REDACTED**",
+            },
+            "options": {CONF_CONTAINERS: False},
+        },
+        "systems": None,
+    }
