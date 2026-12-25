@@ -9,6 +9,7 @@ from homeassistant.config_entries import SOURCE_REAUTH, SOURCE_USER
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.data_entry_flow import _BaseFlowManagerView
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.beszel.api import BeszelApiAuthError
@@ -220,6 +221,18 @@ async def test_reconfigure_rejects_another_configured_account(hass):
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "already_configured"}
     assert entry.unique_id == "http://old.local_user"
+    fields = {
+        field["name"]: field
+        for field in _BaseFlowManagerView(None)._prepare_result_json(result)[
+            "data_schema"
+        ]
+    }
+    assert fields[CONF_HOST]["description"]["suggested_value"] == "other.local"
+    assert fields[CONF_USERNAME]["description"]["suggested_value"] == "user"
+    assert fields[CONF_PASSWORD]["selector"]["text"]["type"] == "password"
+    assert (
+        fields[CONF_PASSWORD]["selector"]["text"]["autocomplete"] == "current-password"
+    )
 
 
 async def test_options_flow_sets_update_interval_and_removes_disabled_devices(hass):
