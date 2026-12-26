@@ -19,6 +19,19 @@ from custom_components.beszel.smart import create_smart_sensors
         ),
         pytest.param(
             [
+                {"n": "Wear_Leveling_Count", "v": 200, "rv": 0},
+                {"n": "Media_Wearout_Indicator", "v": 97, "rv": 0},
+            ],
+            [97],
+            id="sata-above-100-falls-through",
+        ),
+        pytest.param(
+            [{"id": 5, "v": 100}, {"n": "PercentageUsed", "rv": 65}],
+            [35],
+            id="missing-name",
+        ),
+        pytest.param(
+            [
                 {"n": "DeviceLifeTimeEstA", "rv": 1},
                 {"n": "DeviceLifeTimeEstB", "rv": 1},
             ],

@@ -64,7 +64,12 @@ SMART_SENSOR_DESCRIPTIONS = (
 
 def _remaining_life(attributes):
     """Return the percentage of life left, or None when the disk does not report it."""
-    reports = {attribute["n"]: attribute for attribute in attributes or []}
+    # Beszel omits "n" when an attribute has no name.
+    reports = {
+        name: attribute
+        for attribute in attributes or []
+        if (name := attribute.get("n"))
+    }
 
     def number(name, field):
         return as_number(reports.get(name, {}).get(field))
@@ -72,8 +77,8 @@ def _remaining_life(attributes):
     if (used := number("PercentageUsed", "rv")) is not None:
         return max(0, 100 - used)
     for name in ("Wear_Leveling_Count", "Media_Wearout_Indicator"):
-        if (life := number(name, "v")) is not None:
-            return life if life <= 100 else None
+        if (life := number(name, "v")) is not None and life <= 100:
+            return life
     # JEDEC eMMC estimates count 10% steps of life used; 0 means not defined.
     steps = max(
         number(name, "rv") or 0 for name in ("DeviceLifeTimeEstA", "DeviceLifeTimeEstB")
