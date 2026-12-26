@@ -6,9 +6,15 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import EntityCategory, UnitOfTemperature, UnitOfTime
+from homeassistant.const import (
+    PERCENTAGE,
+    EntityCategory,
+    UnitOfTemperature,
+    UnitOfTime,
+)
 
 from .const import (
+    ATTR_SMART_ATTRIBUTES,
     ATTR_SMART_CYCLES,
     ATTR_SMART_HOURS,
     ATTR_SMART_MODEL,
@@ -45,11 +51,40 @@ SMART_SENSOR_DESCRIPTIONS = (
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         state_class=SensorStateClass.MEASUREMENT,
     ),
+    SensorEntityDescription(
+        key="wear",
+        translation_key="smart_wear",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
 )
+
+
+def _remaining_life(attributes):
+    """Return the percentage of life left, or None when the disk does not report it."""
+    reports = {attribute["n"]: attribute for attribute in attributes or []}
+
+    def number(name, field):
+        return as_number(reports.get(name, {}).get(field))
+
+    if (used := number("PercentageUsed", "rv")) is not None:
+        return max(0, 100 - used)
+    for name in ("Wear_Leveling_Count", "Media_Wearout_Indicator"):
+        if (life := number(name, "v")) is not None:
+            return life if life <= 100 else None
+    # JEDEC eMMC estimates count 10% steps of life used; 0 means not defined.
+    steps = max(
+        number(name, "rv") or 0 for name in ("DeviceLifeTimeEstA", "DeviceLifeTimeEstB")
+    )
+    return max(0, 100 - 10 * steps) if steps else None
 
 
 def _smart_value(disk, key):
     """Return the reported number, treating zero temperature as missing."""
+    if key == "wear":
+        return _remaining_life(disk.get(ATTR_SMART_ATTRIBUTES))
     value = as_number(disk.get(key))
     if value == 0 and key == ATTR_SMART_TEMPERATURE:
         return None
@@ -119,7 +154,7 @@ class BeszelSmartEntity(BeszelEntity):
 
 
 class BeszelSmartSensor(BeszelSmartEntity, SensorEntity):
-    """A disk temperature or lifetime counter."""
+    """A disk temperature, lifetime counter or remaining life."""
 
     @property
     def native_value(self):

@@ -189,6 +189,9 @@
       "smart_power_on_hours": {
         "default": "mdi:timer-outline"
       },
+      "smart_wear": {
+        "default": "mdi:heart-pulse"
+      },
       "status": {
         "default": "mdi:server-network"
       },

@@ -5,6 +5,7 @@ from asyncio import Lock
 from aiohttp import ClientResponseError, ClientTimeout
 
 from .const import (
+    ATTR_SMART_ATTRIBUTES,
     ATTR_SMART_CYCLES,
     ATTR_SMART_HOURS,
     ATTR_SMART_MODEL,
@@ -193,6 +194,7 @@ class BeszelApiClient:
         fields = (
             "id",
             "system",
+            ATTR_SMART_ATTRIBUTES,
             ATTR_SMART_CYCLES,
             ATTR_SMART_HOURS,
             ATTR_SMART_MODEL,

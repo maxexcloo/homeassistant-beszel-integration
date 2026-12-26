@@ -278,6 +278,9 @@
       "smart_temperature": {
         "name": "{disk} Temperature"
       },
+      "smart_wear": {
+        "name": "{disk} Remaining Life"
+      },
       "status": {
         "name": "Status",
         "state": {
