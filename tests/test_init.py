@@ -660,3 +660,15 @@ async def test_diagnostics_handles_unloaded_entry(hass):
         },
         "systems": None,
     }
+
+
+async def test_device_can_be_removed_from_unloaded_entry(hass):
+    """Home Assistant can remove a device when setup failed or was disabled."""
+    entry = MockConfigEntry(domain=DOMAIN)
+    entry.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, f"{entry.entry_id}_system")},
+    )
+
+    assert await async_remove_config_entry_device(hass, entry, device)

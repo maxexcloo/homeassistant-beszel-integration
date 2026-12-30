@@ -1,6 +1,6 @@
 """The Beszel integration."""
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
@@ -113,6 +113,8 @@ async def async_remove_config_entry_device(
     hass: HomeAssistant, entry: BeszelConfigEntry, device_entry: dr.DeviceEntry
 ) -> bool:
     """Allow removing devices for systems the Beszel Hub no longer reports."""
+    if entry.state is not ConfigEntryState.LOADED:
+        return True
     reported = set()
     for system_id, system in entry.runtime_data.data.items():
         reported.add(device_identifier(entry.entry_id, system_id))

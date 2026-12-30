@@ -3,6 +3,7 @@
 from asyncio import Barrier, gather
 from datetime import UTC, datetime
 from http import HTTPStatus
+from unittest.mock import patch
 
 import pytest
 from aiohttp import ClientResponseError
@@ -12,7 +13,12 @@ from pytest_homeassistant.test_util.aiohttp import (
     AiohttpClientMockResponse,
 )
 
-from custom_components.beszel.api import PAGE_SIZE, BeszelApiAuthError, BeszelApiClient
+from custom_components.beszel.api import (
+    EMPTY_CHECK_INTERVAL,
+    PAGE_SIZE,
+    BeszelApiAuthError,
+    BeszelApiClient,
+)
 
 HOST = "http://beszel.local"
 SUPERUSERS = f"{HOST}/api/collections/_superusers/auth-with-password"
@@ -217,6 +223,35 @@ async def test_empty_systems_response_checks_user_session(
     assert sum(str(call[1]) == USERS for call in aioclient_mock.mock_calls) == (
         2 if expired else 1
     )
+
+
+async def test_empty_hub_checks_session_once_until_due(client, aioclient_mock):
+    """Repeat the check only when due or when reported systems disappear."""
+    refresh = f"{HOST}/api/collections/_superusers/auth-refresh"
+    aioclient_mock.post(SUPERUSERS, json={"token": "token"})
+    aioclient_mock.post(refresh, json={"token": "token"})
+    system = {"id": "system"}
+    lists = iter([[], [], [], [system], []])
+
+    async def list_systems(method, url, data):
+        return AiohttpClientMockResponse(method, url, json={"items": next(lists)})
+
+    def refreshes():
+        return sum(str(call[1]) == refresh for call in aioclient_mock.mock_calls)
+
+    aioclient_mock.get(records_url("systems"), side_effect=list_systems)
+    with patch("custom_components.beszel.api.monotonic", return_value=0) as clock:
+        assert await client.async_get_systems() == []
+        assert await client.async_get_systems() == []
+        assert refreshes() == 1
+
+        clock.return_value = EMPTY_CHECK_INTERVAL
+        assert await client.async_get_systems() == []
+        assert refreshes() == 2
+
+        assert await client.async_get_systems() == [system]
+        assert await client.async_get_systems() == []
+        assert refreshes() == 3
 
 
 async def test_parallel_requests_share_token_refresh(client, aioclient_mock):
