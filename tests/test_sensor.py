@@ -132,7 +132,7 @@ class TestBeszelSensor:
         assert uptime.device_class is SensorDeviceClass.DURATION
         assert uptime.native_unit_of_measurement is UnitOfTime.SECONDS
         assert uptime.native_value == 90
-        assert uptime.device_info["identifiers"] == {("beszel", "entry_system")}
+        assert uptime.device_info.identifiers == {("beszel", "entry_system")}
         assert uptime.translation_key == "uptime"
         assert status.native_value == "up"
         assert status.options == ["down", "paused", "pending", "unknown", "up"]
@@ -301,7 +301,7 @@ def test_missing_operating_system_is_none():
     for info in ({}, {"os": None}, {"os": 99}):
         coordinator.data["system"]["info"] = info
         assert sensor.native_value is None
-        assert "model" not in sensor.device_info
+        assert "model" not in sensor.device_info.as_dict()
         assert not any(
             sensor.unique_id.endswith("_info_os")
             for sensor in _create_available_sensors(coordinator, set())

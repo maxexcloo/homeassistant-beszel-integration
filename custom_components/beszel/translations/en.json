@@ -60,6 +60,20 @@
       }
     }
   },
+  "exceptions": {
+    "invalid_auth": {
+      "message": "Authentication failed for Beszel Hub {host}: {error}"
+    },
+    "invalid_auth_systems": {
+      "message": "Authentication failed for Beszel Hub {host} for systems {systems}: {error}"
+    },
+    "update_failed": {
+      "message": "Error communicating with Beszel Hub {host}: {error}"
+    },
+    "update_failed_systems": {
+      "message": "Error communicating with Beszel Hub {host} for systems {systems}: {error}"
+    }
+  },
   "device": {
     "network_probes": {
       "name": "Network Probes"

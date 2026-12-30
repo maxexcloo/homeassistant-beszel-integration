@@ -2,6 +2,7 @@
 
 from unittest.mock import AsyncMock, PropertyMock, patch
 
+import pytest
 from homeassistant.const import EntityCategory
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -9,6 +10,7 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.beszel import async_remove_config_entry_device
+from custom_components.beszel.api import BeszelApiAuthError
 from custom_components.beszel.const import CONF_CONTAINERS, CONF_NETWORK_PROBES, DOMAIN
 from custom_components.beszel.diagnostics import async_get_config_entry_diagnostics
 
@@ -577,6 +579,60 @@ async def test_disk_entities_keep_automatic_entity_ids(hass):
         "sensor.my_disk"
     )
     assert hass.states.get("sensor.server_wd40_1234_temperature").state == "30.0"
+
+
+@pytest.mark.parametrize(
+    ("method", "behaviour", "expected"),
+    [
+        (
+            "async_get_systems",
+            {"side_effect": BeszelApiAuthError("rejected")},
+            "Authentication failed for Beszel Hub http://beszel.local: rejected",
+        ),
+        (
+            "async_get_system_details",
+            {"side_effect": BeszelApiAuthError("rejected")},
+            (
+                "Authentication failed for Beszel Hub http://beszel.local"
+                " for systems Server (system): rejected"
+            ),
+        ),
+        (
+            "async_get_systems",
+            {"side_effect": RuntimeError("offline")},
+            "Error communicating with Beszel Hub http://beszel.local: offline",
+        ),
+        (
+            "async_get_smart_devices",
+            {"return_value": [{"id": "disk"}]},
+            (
+                "Error communicating with Beszel Hub http://beszel.local"
+                " for systems Server (system): 'system'"
+            ),
+        ),
+    ],
+)
+async def test_setup_errors_render_translated_messages(
+    hass, method, behaviour, expected
+):
+    """Setup failures name the Hub and any systems discovered before the error."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={"host": "http://beszel.local", "password": "password", "username": "u"},
+        version=4,
+    )
+    entry.add_to_hass(hass)
+    with patch("custom_components.beszel.BeszelApiClient", autospec=True) as api_class:
+        api = api_class.return_value
+        api.host = "http://beszel.local"
+        api.async_get_systems.return_value = [{"id": "system", "name": "Server"}]
+        api.async_get_system_details.return_value = {}
+        api.async_get_smart_devices.return_value = []
+        api.async_get_latest_system_stats.return_value = {}
+        getattr(api, method).configure_mock(**behaviour)
+        assert not await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert entry.reason == expected
 
 
 async def test_diagnostics_handles_unloaded_entry(hass):

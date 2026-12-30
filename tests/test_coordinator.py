@@ -137,8 +137,10 @@ class TestBeszelDataUpdateCoordinator:
             api_client=api,
             config_entry=MockConfigEntry(domain=DOMAIN, options=ENABLED),
         )
-        with pytest.raises(ConfigEntryAuthFailed, match=r"beszel\.local"):
+        with pytest.raises(ConfigEntryAuthFailed) as error:
             await coordinator._async_update_data()
+        assert error.value.translation_key == "invalid_auth_systems"
+        assert error.value.translation_placeholders["host"] == "http://beszel.local"
 
     async def test_missing_probe_sample_does_not_reuse_old_measurement(self, hass):
         """An empty successful query differs from a request failure."""
@@ -223,10 +225,14 @@ class TestBeszelDataUpdateCoordinator:
             api_client=api,
             config_entry=MockConfigEntry(domain=DOMAIN),
         )
-        with pytest.raises(
-            ConfigEntryAuthFailed, match=r"beszel\.local for systems Server \(system\)"
-        ):
+        with pytest.raises(ConfigEntryAuthFailed) as error:
             await coordinator._async_update_data()
+        assert error.value.translation_key == "invalid_auth_systems"
+        assert error.value.translation_placeholders == {
+            "error": "expired token",
+            "host": "http://beszel.local",
+            "systems": "Server (system)",
+        }
 
     async def test_unexpected_update_failure_identifies_hub_and_systems(self, hass):
         """Include discovered systems when reporting an unexpected update failure."""
@@ -237,10 +243,12 @@ class TestBeszelDataUpdateCoordinator:
             api_client=api,
             config_entry=MockConfigEntry(domain=DOMAIN, options=ENABLED),
         )
-        with pytest.raises(
-            UpdateFailed, match=r"beszel\.local for systems Healthy \(healthy\)"
-        ):
+        with pytest.raises(UpdateFailed) as error:
             await coordinator._async_update_data()
+        assert error.value.translation_key == "update_failed_systems"
+        placeholders = error.value.translation_placeholders
+        assert placeholders["host"] == "http://beszel.local"
+        assert placeholders["systems"] == "Healthy (healthy), Failed (failed)"
 
     async def test_missing_statistics_remain_unavailable(self, hass):
         """A missing latest record remains distinct from empty statistics."""

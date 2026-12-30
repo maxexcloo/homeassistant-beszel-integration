@@ -65,7 +65,7 @@ async def test_container_sensors_report_converted_values(hass, coordinator):
     }
     assert sensors["cpu"].unique_id == "beszel_entry_system_container_abc_cpu"
     assert sensors["cpu"].available
-    assert sensors["cpu"].device_info == {
+    assert sensors["cpu"].device_info.as_dict() == {
         "identifiers": {(DOMAIN, "entry_system_container_abc")},
         "manufacturer": "Beszel",
         "model": "nginx:latest",

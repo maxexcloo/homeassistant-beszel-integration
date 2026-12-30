@@ -1,5 +1,7 @@
 """Network probe sensors grouped in a single device per Beszel Hub."""
 
+from typing import Any
+
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
@@ -8,9 +10,11 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import PERCENTAGE, UnitOfTime
 from homeassistant.core import callback
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.util import dt as dt_util
 
 from .const import MANUFACTURER
+from .coordinator import BeszelDataUpdateCoordinator
 from .data import as_number, probe_max_age
 from .entity import (
     BeszelEntity,
@@ -50,7 +54,7 @@ PROBE_SENSOR_DESCRIPTIONS = (
 )
 
 
-def _probe_value(probe, key):
+def _probe_value(probe: dict[str, Any], key: str) -> float | None:
     stats = mapping(probe.get("stats"))
     total = as_number(stats.get("total_count"))
     successes = as_number(stats.get("success_count"))
@@ -68,7 +72,12 @@ def _probe_value(probe, key):
     return value / 1000
 
 
-def _probe_unique_id(coordinator, system_id, monitor_id, description):
+def _probe_unique_id(
+    coordinator: BeszelDataUpdateCoordinator,
+    system_id: str,
+    monitor_id: str,
+    description: SensorEntityDescription,
+) -> str:
     return entity_unique_id(
         coordinator.config_entry.entry_id,
         system_id,
@@ -76,7 +85,9 @@ def _probe_unique_id(coordinator, system_id, monitor_id, description):
     )
 
 
-def create_network_probe_sensors(coordinator, known_unique_ids):
+def create_network_probe_sensors(
+    coordinator: BeszelDataUpdateCoordinator, known_unique_ids: set[str]
+) -> list[BeszelNetworkProbeSensor]:
     """Discover probe measurements as they appear on any system."""
     entities = []
     for system_id, system in coordinator.data.items():
@@ -100,7 +111,13 @@ def create_network_probe_sensors(coordinator, known_unique_ids):
 class BeszelNetworkProbeSensor(BeszelEntity, SensorEntity):
     """A probe measurement belonging to the Hub's Network Probes device."""
 
-    def __init__(self, coordinator, system_id, monitor_id, description):
+    def __init__(
+        self,
+        coordinator: BeszelDataUpdateCoordinator,
+        system_id: str,
+        monitor_id: str,
+        description: SensorEntityDescription,
+    ) -> None:
         """Initialise the sensor with stable Hub, system and monitor identities."""
         super().__init__(coordinator, system_id)
         self.entity_description = description
@@ -110,7 +127,7 @@ class BeszelNetworkProbeSensor(BeszelEntity, SensorEntity):
         )
         self._attr_translation_placeholders = {"probe": self._probe_label(self.probe)}
 
-    def _probe_label(self, probe):
+    def _probe_label(self, probe: dict[str, Any]) -> str:
         protocol = probe.get("protocol")
         target = str(probe.get("target", self._monitor_id))
         if protocol == "tcp":
@@ -121,19 +138,19 @@ class BeszelNetworkProbeSensor(BeszelEntity, SensorEntity):
         return f"{system} {target} ({str(protocol or '').upper()})"
 
     @callback
-    def _handle_coordinator_update(self):
+    def _handle_coordinator_update(self) -> None:
         """Follow system and monitor changes, keeping the name of a removed probe."""
         if probe := self.probe:
             self._update_name_placeholders({"probe": self._probe_label(probe)})
         super()._handle_coordinator_update()
 
     @property
-    def probe(self):
+    def probe(self) -> dict[str, Any]:
         """Return the latest configuration and sample for this monitor."""
         return self.system_data.get("network_probes", {}).get(self._monitor_id, {})
 
     @property
-    def available(self):
+    def available(self) -> bool:
         """Require an enabled probe on an online host with a fresh sample."""
         if not super().available or not self.is_up:
             return False
@@ -147,24 +164,24 @@ class BeszelNetworkProbeSensor(BeszelEntity, SensorEntity):
         return 0 <= age <= probe_max_age(probe.get("interval"))
 
     @property
-    def device_info(self):
+    def device_info(self) -> DeviceInfo:
         """Group every system's probes in one device scoped to this Hub entry."""
-        return {
-            "identifiers": {
+        return DeviceInfo(
+            identifiers={
                 network_probes_identifier(self.coordinator.config_entry.entry_id)
             },
-            "manufacturer": MANUFACTURER,
-            "translation_key": "network_probes",
-            "configuration_url": f"{self.coordinator.api_client.host}/monitors",
-        }
+            manufacturer=MANUFACTURER,
+            translation_key="network_probes",
+            configuration_url=f"{self.coordinator.api_client.host}/monitors",
+        )
 
     @property
-    def native_value(self):
+    def native_value(self) -> float | None:
         """Return packet loss or response time without fabricating measurements."""
         return _probe_value(self.probe, self.entity_description.key)
 
     @property
-    def extra_state_attributes(self):
+    def extra_state_attributes(self) -> dict[str, Any]:
         """Identify the probing system and target on the shared Hub device."""
         return {
             "system_id": self._system_id,
