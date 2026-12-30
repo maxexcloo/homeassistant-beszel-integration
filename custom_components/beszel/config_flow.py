@@ -1,12 +1,19 @@
 """Config flow for the Beszel integration."""
 
 import logging
+from collections.abc import Mapping
+from typing import Any
 
 import voluptuous as vol
 from aiohttp import ClientError
-from homeassistant.config_entries import ConfigFlow, OptionsFlowWithReload
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlowWithReload,
+)
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     BooleanSelector,
@@ -66,12 +73,14 @@ OPTIONS_SCHEMA = vol.Schema(
 )
 
 
-def _entry_unique_id(host, username):
+def _entry_unique_id(host: str, username: str) -> str:
     """Return the config entry unique ID for a normalised Beszel Hub URL."""
     return f"{host}_{username}"
 
 
-async def _async_validate_input(hass, data):
+async def _async_validate_input(
+    hass: HomeAssistant, data: dict[str, Any]
+) -> dict[str, str]:
     """Return form errors for Beszel connection details."""
     api_client = BeszelApiClient(
         async_get_clientsession(hass),
@@ -100,18 +109,22 @@ class BeszelConfigFlow(ConfigFlow, domain=DOMAIN):
 
     @staticmethod
     @callback
-    def async_get_options_flow(config_entry):
+    def async_get_options_flow(config_entry: ConfigEntry) -> BeszelOptionsFlow:
         """Return the options flow for an entry."""
         return BeszelOptionsFlow()
 
-    async def async_step_reauth(self, entry_data):
+    async def async_step_reauth(
+        self, entry_data: Mapping[str, Any]
+    ) -> ConfigFlowResult:
         """Start reauthentication for an existing entry."""
         return await self.async_step_reauth_confirm()
 
-    async def async_step_reauth_confirm(self, user_input=None):
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Confirm updated credentials for an existing entry."""
         entry = self._get_reauth_entry()
-        errors = {}
+        errors: dict[str, str] = {}
 
         if user_input is not None:
             data = {**entry.data, CONF_PASSWORD: user_input[CONF_PASSWORD]}
@@ -135,10 +148,12 @@ class BeszelConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-    async def async_step_reconfigure(self, user_input=None):
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Reconfigure an existing entry."""
         entry = self._get_reconfigure_entry()
-        errors = {}
+        errors: dict[str, str] = {}
 
         if user_input is not None:
             errors = await _async_validate_input(self.hass, user_input)
@@ -170,9 +185,11 @@ class BeszelConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-    async def async_step_user(self, user_input=None):
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Handle the initial step."""
-        errors = {}
+        errors: dict[str, str] = {}
         if user_input is not None:
             errors = await _async_validate_input(self.hass, user_input)
             if not errors:
@@ -193,7 +210,9 @@ class BeszelConfigFlow(ConfigFlow, domain=DOMAIN):
 class BeszelOptionsFlow(OptionsFlowWithReload):
     """Handle Beszel options."""
 
-    async def async_step_init(self, user_input=None):
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Manage the update interval and optional devices."""
         if user_input is not None:
             return self.async_create_entry(data=user_input)

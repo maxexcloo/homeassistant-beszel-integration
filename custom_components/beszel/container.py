@@ -1,6 +1,7 @@
 """Container sensors in a device per container under its Beszel system."""
 
 from datetime import timedelta
+from typing import Any
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -15,9 +16,11 @@ from homeassistant.const import (
     UnitOfInformation,
 )
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.util import dt as dt_util
 
 from .const import MANUFACTURER, STATS_MAX_AGE
+from .coordinator import BeszelDataUpdateCoordinator
 from .data import as_number
 from .entity import (
     BeszelEntity,
@@ -65,7 +68,7 @@ CONTAINER_SENSOR_DESCRIPTIONS = (
 )
 
 
-def container_details(container_id, container):
+def container_details(container_id: str, container: dict[str, Any]) -> dict[str, Any]:
     """Return registry details for a container."""
     return {
         "model": container.get("image") or None,
@@ -73,7 +76,7 @@ def container_details(container_id, container):
     }
 
 
-def _container_value(container, key):
+def _container_value(container: dict[str, Any], key: str) -> Any:
     value = as_number(container.get(key))
     if value is None or value < 0:
         return None
@@ -90,7 +93,12 @@ def _container_value(container, key):
     return value
 
 
-def _container_unique_id(coordinator, system_id, container_id, description):
+def _container_unique_id(
+    coordinator: BeszelDataUpdateCoordinator,
+    system_id: str,
+    container_id: str,
+    description: SensorEntityDescription,
+) -> str:
     return entity_unique_id(
         coordinator.config_entry.entry_id,
         system_id,
@@ -98,7 +106,9 @@ def _container_unique_id(coordinator, system_id, container_id, description):
     )
 
 
-def create_container_sensors(coordinator, known_unique_ids):
+def create_container_sensors(
+    coordinator: BeszelDataUpdateCoordinator, known_unique_ids: set[str]
+) -> list[BeszelContainerSensor]:
     """Discover container measurements as they appear on any system."""
     entities = []
     for system_id, system in coordinator.data.items():
@@ -122,7 +132,13 @@ def create_container_sensors(coordinator, known_unique_ids):
 class BeszelContainerSensor(BeszelEntity, SensorEntity):
     """A container measurement in the container's own device."""
 
-    def __init__(self, coordinator, system_id, container_id, description):
+    def __init__(
+        self,
+        coordinator: BeszelDataUpdateCoordinator,
+        system_id: str,
+        container_id: str,
+        description: SensorEntityDescription,
+    ) -> None:
         """Initialise the sensor with stable Hub, system and container identities."""
         super().__init__(coordinator, system_id)
         self.entity_description = description
@@ -132,12 +148,12 @@ class BeszelContainerSensor(BeszelEntity, SensorEntity):
         )
 
     @property
-    def container(self):
+    def container(self) -> dict[str, Any]:
         """Return the latest report for this container."""
         return self.system_data.get("containers", {}).get(self._container_id, {})
 
     @property
-    def available(self):
+    def available(self) -> bool:
         """Require a reported container and, for measurements, a fresh report."""
         if not super().available or not self.container:
             return False
@@ -151,24 +167,24 @@ class BeszelContainerSensor(BeszelEntity, SensorEntity):
         )
 
     @property
-    def device_info(self):
+    def device_info(self) -> DeviceInfo:
         """Group the container's sensors in a device under its system."""
         entry_id = self.coordinator.config_entry.entry_id
-        device_info = {
-            "identifiers": {
+        device_info = DeviceInfo(
+            identifiers={
                 container_identifier(entry_id, self._system_id, self._container_id)
             },
-            "manufacturer": MANUFACTURER,
+            manufacturer=MANUFACTURER,
             **container_details(self._container_id, self.container),
-        }
+        )
         system = dr.async_get(self.hass).async_get_device_by_identifier(
             device_identifier(entry_id, self._system_id), entry_id
         )
         if system is not None:
-            device_info["via_device_id"] = system.id
+            device_info.via_device_id = system.id
         return device_info
 
     @property
-    def native_value(self):
+    def native_value(self) -> Any:
         """Return the measurement without fabricating missing values."""
         return _container_value(self.container, self.entity_description.key)

@@ -1,5 +1,7 @@
 """S.M.A.R.T. disk measurements reported by Beszel."""
 
+from typing import Any
+
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
@@ -12,6 +14,8 @@ from homeassistant.const import (
     UnitOfTemperature,
     UnitOfTime,
 )
+from homeassistant.core import callback
+from homeassistant.helpers.entity import EntityDescription
 
 from .const import (
     ATTR_SMART_ATTRIBUTES,
@@ -22,6 +26,7 @@ from .const import (
     ATTR_SMART_SERIAL,
     ATTR_SMART_TEMPERATURE,
 )
+from .coordinator import BeszelDataUpdateCoordinator
 from .data import as_number
 from .entity import BeszelEntity, entity_unique_id
 
@@ -62,7 +67,7 @@ SMART_SENSOR_DESCRIPTIONS = (
 )
 
 
-def _remaining_life(attributes):
+def _remaining_life(attributes: list[dict[str, Any]] | None) -> float | None:
     """Return the percentage of life left, or None when the disk does not report it."""
     # Beszel omits "n" when an attribute has no name.
     reports = {
@@ -71,7 +76,7 @@ def _remaining_life(attributes):
         if (name := attribute.get("n"))
     }
 
-    def number(name, field):
+    def number(name: str, field: str) -> float | None:
         return as_number(reports.get(name, {}).get(field))
 
     if (used := number("PercentageUsed", "rv")) is not None:
@@ -86,7 +91,7 @@ def _remaining_life(attributes):
     return max(0, 100 - 10 * steps) if steps else None
 
 
-def _smart_value(disk, key):
+def _smart_value(disk: dict[str, Any], key: str) -> float | None:
     """Return the reported number, treating zero temperature as missing."""
     if key == "wear":
         return _remaining_life(disk.get(ATTR_SMART_ATTRIBUTES))
@@ -96,7 +101,7 @@ def _smart_value(disk, key):
     return value
 
 
-def _disk_label(disk, disk_id):
+def _disk_label(disk: dict[str, Any], disk_id: str) -> str:
     """Name a disk by model and serial, which survive kernel device renumbering."""
     model = disk.get(ATTR_SMART_MODEL)
     serial = disk.get(ATTR_SMART_SERIAL) or ""
@@ -106,7 +111,12 @@ def _disk_label(disk, disk_id):
     )
 
 
-def smart_unique_id(coordinator, system_id, disk_id, description):
+def smart_unique_id(
+    coordinator: BeszelDataUpdateCoordinator,
+    system_id: str,
+    disk_id: str,
+    description: EntityDescription,
+) -> str:
     """Return an entity ID scoped to the Hub, system and stable disk record."""
     return entity_unique_id(
         coordinator.config_entry.entry_id,
@@ -115,7 +125,9 @@ def smart_unique_id(coordinator, system_id, disk_id, description):
     )
 
 
-def create_smart_sensors(coordinator, known_unique_ids):
+def create_smart_sensors(
+    coordinator: BeszelDataUpdateCoordinator, known_unique_ids: set[str]
+) -> list[BeszelSmartSensor]:
     """Discover disk measurements as they appear."""
     entities = []
     for system_id, system in coordinator.data.items():
@@ -137,7 +149,13 @@ def create_smart_sensors(coordinator, known_unique_ids):
 class BeszelSmartEntity(BeszelEntity):
     """An entity scoped to a disk record on a Beszel system."""
 
-    def __init__(self, coordinator, system_id, disk_id, description):
+    def __init__(
+        self,
+        coordinator: BeszelDataUpdateCoordinator,
+        system_id: str,
+        disk_id: str,
+        description: EntityDescription,
+    ) -> None:
         """Initialise the entity with the disk's stable Hub ID."""
         super().__init__(coordinator, system_id)
         self.entity_description = description
@@ -147,13 +165,20 @@ class BeszelSmartEntity(BeszelEntity):
         )
         self._attr_translation_placeholders = {"disk": _disk_label(self.disk, disk_id)}
 
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Follow disk detail changes, keeping the name of a removed disk."""
+        if disk := self.disk:
+            self._update_name_placeholders({"disk": _disk_label(disk, self._disk_id)})
+        super()._handle_coordinator_update()
+
     @property
-    def disk(self):
+    def disk(self) -> dict[str, Any]:
         """Return the last disk report from the Hub."""
         return self.system_data.get("smart_devices", {}).get(self._disk_id, {})
 
     @property
-    def available(self):
+    def available(self) -> bool:
         """Keep the last report available until the Hub stops reporting the disk."""
         return super().available and bool(self.disk)
 
@@ -162,6 +187,6 @@ class BeszelSmartSensor(BeszelSmartEntity, SensorEntity):
     """A disk temperature, lifetime counter or remaining life."""
 
     @property
-    def native_value(self):
+    def native_value(self) -> float | None:
         """Return the disk measurement."""
         return _smart_value(self.disk, self.entity_description.key)
