@@ -2,6 +2,7 @@
 
 from asyncio import Lock
 from datetime import datetime
+from time import monotonic
 from typing import Any
 
 from aiohttp import ClientResponseError, ClientSession, ClientTimeout
@@ -17,6 +18,7 @@ from .const import (
     ATTR_SMART_TEMPERATURE,
 )
 
+EMPTY_CHECK_INTERVAL = 3600
 PAGE_SIZE = 500
 TIMEOUT = ClientTimeout(total=30)
 
@@ -41,6 +43,7 @@ class BeszelApiClient:
         """Initialise the API client."""
         self._auth_lock = Lock()
         self._auth_collection: str | None = None
+        self._empty_checked: float | None = None
         self._host = normalise_host(host)
         self._password = password
         self._session = session
@@ -172,9 +175,16 @@ class BeszelApiClient:
         params = {"sort": "-status,name"}
         systems = await self._async_list("systems", params)
         if systems:
+            self._empty_checked = None
+            return systems
+        if (
+            self._empty_checked is not None
+            and monotonic() - self._empty_checked < EMPTY_CHECK_INTERVAL
+        ):
             return systems
 
-        # PocketBase applies list rules anonymously when the token has expired.
+        # PocketBase applies list rules anonymously when the token has expired, so
+        # check a newly empty list at once, then hourly while it stays empty.
         async with self._auth_lock:
             try:
                 async with self._session.post(
@@ -189,6 +199,7 @@ class BeszelApiClient:
                     raise
                 await self.async_authenticate()
             else:
+                self._empty_checked = monotonic()
                 return systems
 
         return await self._async_list("systems", params)
