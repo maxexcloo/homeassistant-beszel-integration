@@ -17,35 +17,4 @@ concurrency:
 jobs:
   check:
     name: Check
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Set Up Shared Tools & Tasks
-        uses: maxexcloo/dotfiles/.github/actions/mise@main
-        with:
-          tools: arbitre node oxfmt ruff uv
-      - name: Run Checks
-        run: mise run check
-
-  validate-hacs:
-    name: HACS
-    runs-on: ubuntu-latest
-    steps:
-      - name: Validate With HACS
-        uses: hacs/action@main
-        with:
-          category: integration
-
-  validate-hassfest:
-    name: Hassfest
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Validate With Hassfest
-        uses: home-assistant/actions/hassfest@master
+    uses: maxexcloo/dotfiles/.github/workflows/reusable-home-assistant-check.yaml@main
