@@ -68,6 +68,11 @@ class BeszelEntity(CoordinatorEntity):
         super().__init__(coordinator)
         self._system_id = system_id
 
+    def _update_name_placeholders(self, placeholders):
+        """Replace the name placeholders and drop the name cached from the old ones."""
+        self._attr_translation_placeholders = placeholders
+        self.__dict__.pop("name", None)
+
     @property
     def system_data(self):
         """Return current data for this entity's system."""

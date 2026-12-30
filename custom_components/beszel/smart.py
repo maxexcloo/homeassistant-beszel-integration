@@ -12,6 +12,7 @@ from homeassistant.const import (
     UnitOfTemperature,
     UnitOfTime,
 )
+from homeassistant.core import callback
 
 from .const import (
     ATTR_SMART_ATTRIBUTES,
@@ -146,6 +147,13 @@ class BeszelSmartEntity(BeszelEntity):
             coordinator, system_id, disk_id, description
         )
         self._attr_translation_placeholders = {"disk": _disk_label(self.disk, disk_id)}
+
+    @callback
+    def _handle_coordinator_update(self):
+        """Follow disk detail changes, keeping the name of a removed disk."""
+        if disk := self.disk:
+            self._update_name_placeholders({"disk": _disk_label(disk, self._disk_id)})
+        super()._handle_coordinator_update()
 
     @property
     def disk(self):

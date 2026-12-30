@@ -7,6 +7,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import PERCENTAGE, UnitOfTime
+from homeassistant.core import callback
 from homeassistant.util import dt as dt_util
 
 from .const import MANUFACTURER
@@ -118,6 +119,13 @@ class BeszelNetworkProbeSensor(BeszelEntity, SensorEntity):
             target = f"{target}:{probe.get('port')}"
         system = self.system_data.get("name", self._system_id)
         return f"{system} {target} ({str(protocol or '').upper()})"
+
+    @callback
+    def _handle_coordinator_update(self):
+        """Follow system and monitor changes, keeping the name of a removed probe."""
+        if probe := self.probe:
+            self._update_name_placeholders({"probe": self._probe_label(probe)})
+        super()._handle_coordinator_update()
 
     @property
     def probe(self):

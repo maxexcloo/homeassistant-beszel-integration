@@ -370,9 +370,13 @@ async def test_probe_device_is_discovered_updated_and_removable(hass, freezer):
         await coordinator.async_refresh()
         await hass.async_block_till_done()
         state = hass.states.get(entity_id)
-        assert "one example.com (ICMP)" in state.name
+        assert "one new.example.com:443 (TCP)" in state.name
         assert state.attributes["target"] == "new.example.com"
         assert state.attributes["protocol"] == "tcp"
+        api.async_get_systems.return_value[0]["name"] = "renamed"
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+        assert "renamed new.example.com:443 (TCP)" in hass.states.get(entity_id).name
         entities.async_update_entity(entity_id, name="My Probe")
 
         assert await hass.config_entries.async_reload(entry.entry_id)
@@ -398,6 +402,10 @@ async def test_probe_device_is_discovered_updated_and_removable(hass, freezer):
         api.async_get_network_monitors.return_value = []
         await coordinator.async_refresh()
         await hass.async_block_till_done()
+        assert (
+            "renamed new.example.com:443 (TCP)"
+            in entities.async_get(entity_id).original_name
+        )
         assert await async_remove_config_entry_device(hass, entry, device)
         assert await hass.config_entries.async_unload(entry.entry_id)
         await hass.async_block_till_done()
@@ -540,6 +548,26 @@ async def test_disk_entities_keep_automatic_entity_ids(hass):
         api.async_get_systems.return_value = [{"id": "system", "name": "Server"}]
         api.async_get_latest_system_stats.return_value = {}
         assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+        entity_id = "sensor.server_wd40_1234_temperature"
+        problem_id = registry.async_get_entity_id(
+            "binary_sensor", DOMAIN, f"{prefix}_automatic_state"
+        )
+        disks = api.async_get_smart_devices.return_value
+        disks[0]["model"] = "WD80"
+        await entry.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+        assert "WD80 1234 Temperature" in hass.states.get(entity_id).name
+        assert "WD80 1234" in hass.states.get(problem_id).name
+
+        api.async_get_smart_devices.return_value = disks[1:]
+        await entry.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+        assert hass.states.get(entity_id).state == "unavailable"
+        assert "WD80 1234 Temperature" in hass.states.get(entity_id).name
+        api.async_get_smart_devices.return_value = disks
+        await entry.runtime_data.async_refresh()
         await hass.async_block_till_done()
 
     assert registry.async_get_entity_id(
