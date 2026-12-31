@@ -1,5 +1,8 @@
 """The Beszel integration."""
 
+import logging
+import re
+
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
@@ -17,6 +20,14 @@ from .const import (
 )
 from .coordinator import BeszelConfigEntry, BeszelDataUpdateCoordinator
 from .entity import container_identifier, device_identifier, network_probes_identifier
+
+_LOGGER = logging.getLogger(__name__)
+
+# Entities of GPUs that Beszel names "N/A" used to be keyed by an ID that changes
+# between boots, so each change stranded a set. They now use positional IDs.
+_STALE_GPU_NAME = re.compile(r"N/A(?: \d+)? ")
+_STALE_GPU_UNIQUE_ID = re.compile(r"_stats_g_\d+_(?:mt|mu|p|pp|u)$")
+_STALE_GPU_TEMPERATURE_UNIQUE_ID = re.compile(r"_temperature_N/A(?: \d+)?$")
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: BeszelConfigEntry) -> bool:
@@ -37,6 +48,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BeszelConfigEntry) -> bo
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     _async_remove_disabled_devices(hass, entry)
+    _async_remove_stale_gpu_entities(hass, entry)
     automatic_disk_entities = _automatic_disk_entities(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _async_restore_automatic_entity_ids(hass, automatic_disk_entities)
@@ -72,6 +84,37 @@ def _async_restore_automatic_entity_ids(
             registry.async_update_entity(
                 registry_entry.entity_id, new_entity_id=entity_id
             )
+
+
+def _async_remove_stale_gpu_entities(
+    hass: HomeAssistant, entry: BeszelConfigEntry
+) -> None:
+    """Remove entities stranded by changing GPU keys, unless the user changed them."""
+    device_registry = dr.async_get(hass)
+    registry = er.async_get(hass)
+    for registry_entry in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if not (
+            _STALE_GPU_TEMPERATURE_UNIQUE_ID.search(registry_entry.unique_id)
+            or (
+                _STALE_GPU_UNIQUE_ID.search(registry_entry.unique_id)
+                and _STALE_GPU_NAME.match(registry_entry.original_name or "")
+            )
+        ):
+            continue
+        if (
+            registry_entry.name is not None
+            or registry.async_regenerate_entity_id(registry_entry)
+            != registry_entry.entity_id
+        ):
+            continue
+        device = device_registry.async_get(registry_entry.device_id or "")
+        _LOGGER.info(
+            "Removing stale GPU entity %s of system %s on Beszel Hub %s",
+            registry_entry.entity_id,
+            device.name if device else None,
+            entry.data[CONF_HOST],
+        )
+        registry.async_remove(registry_entry.entity_id)
 
 
 def _async_remove_disabled_devices(

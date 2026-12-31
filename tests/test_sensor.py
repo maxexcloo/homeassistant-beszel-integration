@@ -343,6 +343,73 @@ def test_missing_operating_system_is_none():
         )
 
 
+def test_unnamed_gpus_keep_positional_ids_across_key_changes():
+    """GPUs named "N/A" under changing keys keep one set of IDs and names."""
+    coordinator = MagicMock()
+    coordinator.config_entry.entry_id = "entry"
+
+    def stats(small, large):
+        return {
+            "g": {
+                small: {"n": f"N/A {small}", "mt": 1024, "u": 1},
+                large: {"n": f"N/A {large}", "mt": 16368, "u": 2},
+                "card0": {"n": "AMD Radeon AI PRO R9700", "mt": 32624, "u": 3},
+            },
+            "t": {
+                f"N/A {small}": 46,
+                f"N/A {large}": 44,
+                "AMD Radeon AI PRO R9700": 50,
+                "amdgpu_edge": 45,
+            },
+        }
+
+    coordinator.data = {"system": {"stats": stats("12798", "19765")}}
+    sensors = create_entities(coordinator, set(), *SENSOR_FINDERS)
+    by_id = {
+        sensor.unique_id.removeprefix("beszel_entry_system_"): sensor
+        for sensor in sensors
+    }
+    assert {key for key in by_id if "_g_" in key or "temperature" in key} == {
+        "stats_g_card0_mt",
+        "stats_g_card0_u",
+        "stats_g_placeholder_1_mt",
+        "stats_g_placeholder_1_u",
+        "stats_g_placeholder_2_mt",
+        "stats_g_placeholder_2_u",
+        "temperature_AMD Radeon AI PRO R9700",
+        "temperature_amdgpu_edge",
+        "temperature_placeholder_gpu_1",
+        "temperature_placeholder_gpu_2",
+    }
+    named = by_id["stats_g_card0_u"]
+    large = by_id["stats_g_placeholder_1_u"]
+    small = by_id["stats_g_placeholder_2_u"]
+    large_temperature = by_id["temperature_placeholder_gpu_1"]
+    small_temperature = by_id["temperature_placeholder_gpu_2"]
+    assert named.translation_placeholders == {"gpu": "AMD Radeon AI PRO R9700"}
+    assert large.translation_placeholders == {"gpu": "GPU 1"}
+    assert small.translation_placeholders == {"gpu": "GPU 2"}
+    assert large_temperature.translation_placeholders == {"temperature": "GPU 1"}
+    assert small_temperature.translation_placeholders == {"temperature": "GPU 2"}
+    assert (named.native_value, large.native_value, small.native_value) == (3, 2, 1)
+    assert (large_temperature.native_value, small_temperature.native_value) == (44, 46)
+
+    # The keys change and swap their numeric order; nothing new is discovered.
+    coordinator.data = {"system": {"stats": stats("30001", "12545")}}
+    known = {sensor.unique_id for sensor in sensors}
+    assert create_entities(coordinator, known, *SENSOR_FINDERS) == []
+    assert (large.native_value, small.native_value) == (2, 1)
+    assert (large_temperature.native_value, small_temperature.native_value) == (44, 46)
+
+    # A single unnamed GPU is not suffixed by Beszel and takes the first position.
+    coordinator.data = {
+        "system": {"stats": {"g": {"777": {"n": "N/A", "u": 9}}, "t": {"N/A": 60}}}
+    }
+    assert create_entities(coordinator, known, *SENSOR_FINDERS) == []
+    assert (large.native_value, large_temperature.native_value) == (9, 60)
+    assert (small.native_value, small_temperature.native_value) == (None, None)
+
+
 def test_temperature_names_follow_the_cpu_thermal_rule():
     """Only CPU thermal zones use the CPU name; other keys keep readable names."""
     coordinator = MagicMock()
