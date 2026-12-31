@@ -7,6 +7,7 @@ import pytest
 from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.const import UnitOfInformation, UnitOfTime
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
@@ -250,7 +251,14 @@ class TestBeszelSensor:
         entry = MockConfigEntry(domain=DOMAIN, entry_id="entry")
         entry.add_to_hass(hass)
         entry.runtime_data = coordinator
-        async_add_entities = MagicMock()
+
+        def register(entities):
+            for entity in entities:
+                er.async_get(hass).async_get_or_create(
+                    "sensor", DOMAIN, entity.unique_id, config_entry=entry
+                )
+
+        async_add_entities = MagicMock(side_effect=register)
         await async_setup_entry(hass, entry, async_add_entities)
         initial_entities = async_add_entities.call_args.args[0]
         assert {entity.unique_id for entity in initial_entities} == {

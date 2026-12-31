@@ -40,7 +40,7 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up disk health sensors and discover later disk reports."""
-    async_discover_entities(entry, async_add_entities, _find_smart_problems)
+    async_discover_entities(hass, entry, async_add_entities, _find_smart_problems)
 
 
 class BeszelSmartProblem(BeszelSmartEntity, BinarySensorEntity):

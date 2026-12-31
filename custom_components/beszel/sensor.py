@@ -138,7 +138,7 @@ async def async_setup_entry(
 
     update_registered_devices()
     entry.async_on_unload(coordinator.async_add_listener(update_registered_devices))
-    async_discover_entities(entry, async_add_entities, *SENSOR_FINDERS)
+    async_discover_entities(hass, entry, async_add_entities, *SENSOR_FINDERS)
 
 
 class BeszelCoordinatorSensor(BeszelEntity, SensorEntity):

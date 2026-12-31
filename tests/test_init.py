@@ -838,3 +838,41 @@ async def test_entity_identities_never_change(hass):
             "container_c1_updated": "container_last_report",
         },
     }
+
+
+async def test_returning_container_is_rediscovered_after_device_removal(hass):
+    """A container that starts again gets its device back without a reload."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={"host": "http://beszel.local", "password": "password", "username": "u"},
+        options={CONF_CONTAINERS: True},
+        version=4,
+    )
+    entry.add_to_hass(hass)
+    devices = dr.async_get(hass)
+    identifier = (DOMAIN, f"{entry.entry_id}_system_container_c1")
+    container = {"id": "c1", "system": "system", "cpu": 1}
+    with patch("custom_components.beszel.BeszelApiClient", autospec=True) as api_class:
+        api = api_class.return_value
+        api.async_get_containers.return_value = [container]
+        api.async_get_latest_system_stats.return_value = {}
+        api.async_get_smart_devices.return_value = []
+        api.async_get_system_details.return_value = {}
+        api.async_get_systems.return_value = [{"id": "system", "status": "up"}]
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+        api.async_get_containers.return_value = []
+        await entry.runtime_data.async_refresh()
+        device = devices.async_get_device_by_identifier(identifier, entry.entry_id)
+        assert await async_remove_config_entry_device(hass, entry, device)
+        devices.async_remove_device(device.id)
+        await hass.async_block_till_done()
+
+        api.async_get_containers.return_value = [container]
+        await entry.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+    assert devices.async_get_device_by_identifier(identifier, entry.entry_id)
+    assert er.async_get(hass).async_get_entity_id(
+        "sensor", DOMAIN, f"beszel_{entry.entry_id}_system_container_c1_cpu"
+    )

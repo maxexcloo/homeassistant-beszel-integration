@@ -4,7 +4,8 @@ from collections.abc import Callable, Iterable
 from typing import Any
 
 from homeassistant.components.sensor import SensorEntity
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import EntityDescription
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -93,6 +94,7 @@ def create_entities(
 
 @callback
 def async_discover_entities(
+    hass: HomeAssistant,
     entry: BeszelConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
     *finders: EntityFinder,
@@ -100,9 +102,17 @@ def async_discover_entities(
     """Add entities now and as the Hub first reports them."""
     coordinator = entry.runtime_data
     known_unique_ids: set[str] = set()
+    registry = er.async_get(hass)
 
     @callback
     def async_add_new_entities() -> None:
+        # Entities removed from the registry return if the Hub reports them again.
+        known_unique_ids.intersection_update(
+            registry_entry.unique_id
+            for registry_entry in er.async_entries_for_config_entry(
+                registry, entry.entry_id
+            )
+        )
         if entities := create_entities(coordinator, known_unique_ids, *finders):
             known_unique_ids.update(entity.unique_id for entity in entities)
             async_add_entities(entities)
