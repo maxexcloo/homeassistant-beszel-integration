@@ -1,12 +1,21 @@
 """Shared entity helpers for the Beszel integration."""
 
+from collections.abc import Callable, Iterable
 from typing import Any
 
+from homeassistant.components.sensor import SensorEntity
+from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity import EntityDescription
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import ATTR_AGENT_VERSION, ATTR_OS, DOMAIN, MANUFACTURER
-from .coordinator import BeszelDataUpdateCoordinator
+from .coordinator import BeszelConfigEntry, BeszelDataUpdateCoordinator
+
+# An entity class, its unique ID suffix and its remaining constructor arguments.
+type EntityCandidate = tuple[type[BeszelEntity], str, *tuple[Any, ...]]
+type EntityFinder = Callable[[dict[str, Any]], Iterable[EntityCandidate]]
 
 # Beszel OS type codes mapped to display names and icons.
 _OPERATING_SYSTEMS = {
@@ -34,11 +43,6 @@ def device_identifier(entry_id: str, system_id: str) -> tuple[str, str]:
     return (DOMAIN, f"{entry_id}_{system_id}")
 
 
-def entity_unique_id(entry_id: str, system_id: str, suffix: str) -> str:
-    """Return the unique ID for an entity of a Beszel system."""
-    return f"{DOMAIN}_{entry_id}_{system_id}_{suffix}"
-
-
 def network_probes_identifier(entry_id: str) -> tuple[str, str]:
     """Return the identifier of the Hub's shared Network Probes device."""
     return (DOMAIN, f"{entry_id}_network_probes")
@@ -64,16 +68,65 @@ def device_details(system_id: str, system_data: dict[str, Any]) -> dict[str, Any
     }
 
 
+def create_entities(
+    coordinator: BeszelDataUpdateCoordinator,
+    known_unique_ids: set[str],
+    *finders: EntityFinder,
+) -> list[BeszelEntity]:
+    """Create unknown entities, leaving out sensors without a reported value."""
+    entry_id = coordinator.config_entry.entry_id
+    entities = []
+    for find_entities in finders:
+        for system_id, system_data in coordinator.data.items():
+            for entity_class, suffix, *args in find_entities(system_data):
+                unique_id = f"{DOMAIN}_{entry_id}_{system_id}_{suffix}"
+                if unique_id in known_unique_ids:
+                    continue
+                entity = entity_class(coordinator, system_id, unique_id, *args)
+                if (
+                    not isinstance(entity, SensorEntity)
+                    or entity.native_value is not None
+                ):
+                    entities.append(entity)
+    return entities
+
+
+@callback
+def async_discover_entities(
+    entry: BeszelConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+    *finders: EntityFinder,
+) -> None:
+    """Add entities now and as the Hub first reports them."""
+    coordinator = entry.runtime_data
+    known_unique_ids: set[str] = set()
+
+    @callback
+    def async_add_new_entities() -> None:
+        if entities := create_entities(coordinator, known_unique_ids, *finders):
+            known_unique_ids.update(entity.unique_id for entity in entities)
+            async_add_entities(entities)
+
+    async_add_new_entities()
+    entry.async_on_unload(coordinator.async_add_listener(async_add_new_entities))
+
+
 class BeszelEntity(CoordinatorEntity[BeszelDataUpdateCoordinator]):
     """Base class for an entity associated with a Beszel system."""
 
     _attr_has_entity_name = True
 
     def __init__(
-        self, coordinator: BeszelDataUpdateCoordinator, system_id: str
+        self,
+        coordinator: BeszelDataUpdateCoordinator,
+        system_id: str,
+        unique_id: str,
+        description: EntityDescription,
     ) -> None:
         """Initialise the system entity."""
         super().__init__(coordinator)
+        self.entity_description = description
+        self._attr_unique_id = unique_id
         self._system_id = system_id
 
     def _update_name_placeholders(self, placeholders: dict[str, str]) -> None:

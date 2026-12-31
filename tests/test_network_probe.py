@@ -8,7 +8,8 @@ from homeassistant.const import UnitOfTime
 from homeassistant.util import dt as dt_util
 
 from custom_components.beszel.const import DOMAIN
-from custom_components.beszel.sensor import _create_available_sensors
+from custom_components.beszel.entity import create_entities
+from custom_components.beszel.sensor import SENSOR_FINDERS
 
 
 @pytest.fixture
@@ -47,7 +48,7 @@ def probe_sensors(coordinator):
     """Select just the probe sensors from normal platform discovery."""
     return [
         sensor
-        for sensor in _create_available_sensors(coordinator, set())
+        for sensor in create_entities(coordinator, set(), *SENSOR_FINDERS)
         if "_probe_" in sensor.unique_id
     ]
 
@@ -68,13 +69,13 @@ def test_discovery_groups_all_systems_per_hub_and_preserves_identities(
         assert sensor.available
     known_ids = {
         sensor.unique_id
-        for sensor in _create_available_sensors(probe_coordinator, set())
+        for sensor in create_entities(probe_coordinator, set(), *SENSOR_FINDERS)
     }
-    assert _create_available_sensors(probe_coordinator, known_ids) == []
+    assert create_entities(probe_coordinator, known_ids, *SENSOR_FINDERS) == []
     probe_coordinator.data["one"]["network_probes"]["new"] = deepcopy(
         probe_coordinator.data["one"]["network_probes"]["monitor"]
     )
-    assert len(_create_available_sensors(probe_coordinator, known_ids)) == 4
+    assert len(create_entities(probe_coordinator, known_ids, *SENSOR_FINDERS)) == 4
     probe_coordinator.config_entry.entry_id = "hub-two"
     other_sensors = probe_sensors(probe_coordinator)
     assert {sensor.unique_id for sensor in other_sensors}.isdisjoint(known_ids)

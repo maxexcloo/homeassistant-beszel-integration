@@ -1,5 +1,6 @@
 """Container sensors in a device per container under its Beszel system."""
 
+from collections.abc import Iterator
 from datetime import timedelta
 from typing import Any
 
@@ -24,9 +25,9 @@ from .coordinator import BeszelDataUpdateCoordinator
 from .data import as_number
 from .entity import (
     BeszelEntity,
+    EntityCandidate,
     container_identifier,
     device_identifier,
-    entity_unique_id,
 )
 
 # Beszel DockerHealth codes in order.
@@ -93,40 +94,12 @@ def _container_value(container: dict[str, Any], key: str) -> Any:
     return value
 
 
-def _container_unique_id(
-    coordinator: BeszelDataUpdateCoordinator,
-    system_id: str,
-    container_id: str,
-    description: SensorEntityDescription,
-) -> str:
-    return entity_unique_id(
-        coordinator.config_entry.entry_id,
-        system_id,
-        f"container_{container_id}_{description.key}",
-    )
-
-
-def create_container_sensors(
-    coordinator: BeszelDataUpdateCoordinator, known_unique_ids: set[str]
-) -> list[BeszelContainerSensor]:
-    """Discover container measurements as they appear on any system."""
-    entities = []
-    for system_id, system in coordinator.data.items():
-        for container_id, container in system.get("containers", {}).items():
-            for description in CONTAINER_SENSOR_DESCRIPTIONS:
-                unique_id = _container_unique_id(
-                    coordinator, system_id, container_id, description
-                )
-                if (
-                    unique_id not in known_unique_ids
-                    and _container_value(container, description.key) is not None
-                ):
-                    entities.append(
-                        BeszelContainerSensor(
-                            coordinator, system_id, container_id, description
-                        )
-                    )
-    return entities
+def find_container_sensors(system_data: dict[str, Any]) -> Iterator[EntityCandidate]:
+    """List the sensors for each container on a system."""
+    for container_id in system_data.get("containers", {}):
+        for description in CONTAINER_SENSOR_DESCRIPTIONS:
+            suffix = f"container_{container_id}_{description.key}"
+            yield BeszelContainerSensor, suffix, description, container_id
 
 
 class BeszelContainerSensor(BeszelEntity, SensorEntity):
@@ -136,16 +109,13 @@ class BeszelContainerSensor(BeszelEntity, SensorEntity):
         self,
         coordinator: BeszelDataUpdateCoordinator,
         system_id: str,
-        container_id: str,
+        unique_id: str,
         description: SensorEntityDescription,
+        container_id: str,
     ) -> None:
         """Initialise the sensor with stable Hub, system and container identities."""
-        super().__init__(coordinator, system_id)
-        self.entity_description = description
+        super().__init__(coordinator, system_id, unique_id, description)
         self._container_id = container_id
-        self._attr_unique_id = _container_unique_id(
-            coordinator, system_id, container_id, description
-        )
 
     @property
     def container(self) -> dict[str, Any]:

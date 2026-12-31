@@ -1,5 +1,6 @@
 """Network probe sensors grouped in a single device per Beszel Hub."""
 
+from collections.abc import Iterator
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -18,7 +19,7 @@ from .coordinator import BeszelDataUpdateCoordinator
 from .data import as_number, probe_max_age
 from .entity import (
     BeszelEntity,
-    entity_unique_id,
+    EntityCandidate,
     mapping,
     network_probes_identifier,
 )
@@ -72,40 +73,14 @@ def _probe_value(probe: dict[str, Any], key: str) -> float | None:
     return value / 1000
 
 
-def _probe_unique_id(
-    coordinator: BeszelDataUpdateCoordinator,
-    system_id: str,
-    monitor_id: str,
-    description: SensorEntityDescription,
-) -> str:
-    return entity_unique_id(
-        coordinator.config_entry.entry_id,
-        system_id,
-        f"probe_{monitor_id}_{description.key}",
-    )
-
-
-def create_network_probe_sensors(
-    coordinator: BeszelDataUpdateCoordinator, known_unique_ids: set[str]
-) -> list[BeszelNetworkProbeSensor]:
-    """Discover probe measurements as they appear on any system."""
-    entities = []
-    for system_id, system in coordinator.data.items():
-        for monitor_id, probe in system.get("network_probes", {}).items():
-            for description in PROBE_SENSOR_DESCRIPTIONS:
-                unique_id = _probe_unique_id(
-                    coordinator, system_id, monitor_id, description
-                )
-                if (
-                    unique_id not in known_unique_ids
-                    and _probe_value(probe, description.key) is not None
-                ):
-                    entities.append(
-                        BeszelNetworkProbeSensor(
-                            coordinator, system_id, monitor_id, description
-                        )
-                    )
-    return entities
+def find_network_probe_sensors(
+    system_data: dict[str, Any],
+) -> Iterator[EntityCandidate]:
+    """List the sensors for each network probe on a system."""
+    for monitor_id in system_data.get("network_probes", {}):
+        for description in PROBE_SENSOR_DESCRIPTIONS:
+            suffix = f"probe_{monitor_id}_{description.key}"
+            yield BeszelNetworkProbeSensor, suffix, description, monitor_id
 
 
 class BeszelNetworkProbeSensor(BeszelEntity, SensorEntity):
@@ -115,16 +90,13 @@ class BeszelNetworkProbeSensor(BeszelEntity, SensorEntity):
         self,
         coordinator: BeszelDataUpdateCoordinator,
         system_id: str,
-        monitor_id: str,
+        unique_id: str,
         description: SensorEntityDescription,
+        monitor_id: str,
     ) -> None:
         """Initialise the sensor with stable Hub, system and monitor identities."""
-        super().__init__(coordinator, system_id)
-        self.entity_description = description
+        super().__init__(coordinator, system_id, unique_id, description)
         self._monitor_id = monitor_id
-        self._attr_unique_id = _probe_unique_id(
-            coordinator, system_id, monitor_id, description
-        )
         self._attr_translation_placeholders = {"probe": self._probe_label(self.probe)}
 
     def _probe_label(self, probe: dict[str, Any]) -> str:

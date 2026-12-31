@@ -1,5 +1,6 @@
 """S.M.A.R.T. disk measurements reported by Beszel."""
 
+from collections.abc import Iterator
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -28,7 +29,7 @@ from .const import (
 )
 from .coordinator import BeszelDataUpdateCoordinator
 from .data import as_number
-from .entity import BeszelEntity, entity_unique_id
+from .entity import BeszelEntity, EntityCandidate
 
 SMART_SENSOR_DESCRIPTIONS = (
     SensorEntityDescription(
@@ -111,39 +112,12 @@ def _disk_label(disk: dict[str, Any], disk_id: str) -> str:
     )
 
 
-def smart_unique_id(
-    coordinator: BeszelDataUpdateCoordinator,
-    system_id: str,
-    disk_id: str,
-    description: EntityDescription,
-) -> str:
-    """Return an entity ID scoped to the Hub, system and stable disk record."""
-    return entity_unique_id(
-        coordinator.config_entry.entry_id,
-        system_id,
-        f"smart_{disk_id}_{description.key}",
-    )
-
-
-def create_smart_sensors(
-    coordinator: BeszelDataUpdateCoordinator, known_unique_ids: set[str]
-) -> list[BeszelSmartSensor]:
-    """Discover disk measurements as they appear."""
-    entities = []
-    for system_id, system in coordinator.data.items():
-        for disk_id, disk in system.get("smart_devices", {}).items():
-            for description in SMART_SENSOR_DESCRIPTIONS:
-                unique_id = smart_unique_id(
-                    coordinator, system_id, disk_id, description
-                )
-                if (
-                    unique_id not in known_unique_ids
-                    and _smart_value(disk, description.key) is not None
-                ):
-                    entities.append(
-                        BeszelSmartSensor(coordinator, system_id, disk_id, description)
-                    )
-    return entities
+def find_smart_sensors(system_data: dict[str, Any]) -> Iterator[EntityCandidate]:
+    """List the sensors for each disk on a system."""
+    for disk_id in system_data.get("smart_devices", {}):
+        for description in SMART_SENSOR_DESCRIPTIONS:
+            suffix = f"smart_{disk_id}_{description.key}"
+            yield BeszelSmartSensor, suffix, description, disk_id
 
 
 class BeszelSmartEntity(BeszelEntity):
@@ -153,16 +127,13 @@ class BeszelSmartEntity(BeszelEntity):
         self,
         coordinator: BeszelDataUpdateCoordinator,
         system_id: str,
-        disk_id: str,
+        unique_id: str,
         description: EntityDescription,
+        disk_id: str,
     ) -> None:
         """Initialise the entity with the disk's stable Hub ID."""
-        super().__init__(coordinator, system_id)
-        self.entity_description = description
+        super().__init__(coordinator, system_id, unique_id, description)
         self._disk_id = disk_id
-        self._attr_unique_id = smart_unique_id(
-            coordinator, system_id, disk_id, description
-        )
         self._attr_translation_placeholders = {"disk": _disk_label(self.disk, disk_id)}
 
     @callback

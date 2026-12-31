@@ -11,7 +11,12 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.beszel.const import DOMAIN
-from custom_components.beszel.sensor import _create_available_sensors, async_setup_entry
+from custom_components.beszel.entity import create_entities
+from custom_components.beszel.sensor import (
+    SENSOR_FINDERS,
+    BeszelSensor,
+    async_setup_entry,
+)
 
 
 class TestBeszelSensor:
@@ -25,7 +30,7 @@ class TestBeszelSensor:
         coordinator.data = {"system": {"stats": stats}}
         by_id = {
             sensor.unique_id: sensor
-            for sensor in _create_available_sensors(coordinator, set())
+            for sensor in create_entities(coordinator, set(), *SENSOR_FINDERS)
         }
         for suffix in ["m", "efs_data_d"]:
             sensor = by_id["beszel_entry_system_stats_" + suffix]
@@ -66,7 +71,7 @@ class TestBeszelSensor:
         }
         sensor = next(
             sensor
-            for sensor in _create_available_sensors(coordinator, set())
+            for sensor in create_entities(coordinator, set(), *SENSOR_FINDERS)
             if sensor.unique_id.endswith("_stats_cpu")
         )
         with patch("custom_components.beszel.sensor.dt_util.utcnow", return_value=now):
@@ -81,7 +86,7 @@ class TestBeszelSensor:
         coordinator.data = {"system": {"status": status, "info": {"u": 60, "dt": 40}}}
         sensors = {
             sensor.entity_description.translation_key: sensor.available
-            for sensor in _create_available_sensors(coordinator, set())
+            for sensor in create_entities(coordinator, set(), *SENSOR_FINDERS)
         }
         assert sensors == {
             "dashboard_temperature": expected,
@@ -114,7 +119,7 @@ class TestBeszelSensor:
         coordinator.data = {"system": {"stats": stats}}
         by_id = {
             sensor.unique_id: sensor
-            for sensor in _create_available_sensors(coordinator, set())
+            for sensor in create_entities(coordinator, set(), *SENSOR_FINDERS)
         }
         assert {
             suffix: by_id[f"beszel_entry_system_stats_{suffix}"].native_value
@@ -134,7 +139,7 @@ class TestBeszelSensor:
                 "stats": {"cpu": 12.5},
             }
         }
-        sensors = _create_available_sensors(coordinator, set())
+        sensors = create_entities(coordinator, set(), *SENSOR_FINDERS)
         unique_ids = {sensor.unique_id for sensor in sensors}
         assert "beszel_entry_system_stats_cpu" in unique_ids
         assert "beszel_entry_system_stats_dr" not in unique_ids
@@ -169,7 +174,7 @@ class TestBeszelSensor:
                 "stats": {"efs": {"disk": None}, "g": {"0": None}, "t": []},
             }
         }
-        sensors = _create_available_sensors(coordinator, set())
+        sensors = create_entities(coordinator, set(), *SENSOR_FINDERS)
         assert {sensor.unique_id for sensor in sensors} == {
             "beszel_entry_system_status_status"
         }
@@ -183,7 +188,7 @@ class TestBeszelSensor:
             "g": {"0": {"n": "Graphics", "u": 25}, "1": {"u": 0}},
         }
         coordinator.data = {"system": {"stats": stats}}
-        sensors = _create_available_sensors(coordinator, set())
+        sensors = create_entities(coordinator, set(), *SENSOR_FINDERS)
         by_id = {sensor.unique_id: sensor for sensor in sensors}
         filesystem = by_id["beszel_entry_system_stats_efs_data_d"]
         gpu = by_id["beszel_entry_system_stats_g_0_u"]
@@ -198,7 +203,7 @@ class TestBeszelSensor:
         assert fallback_gpu.translation_placeholders == {"gpu": "1"}
         stats["g"]["0"]["u"] = None
         assert gpu.native_value is None
-        assert _create_available_sensors(coordinator, set(by_id)) == []
+        assert create_entities(coordinator, set(by_id), *SENSOR_FINDERS) == []
 
     def test_new_metrics_are_discovered_on_later_data(self):
         """A later coordinator snapshot exposes newly reported metrics."""
@@ -214,14 +219,16 @@ class TestBeszelSensor:
             }
         }
         initial_ids = {
-            sensor.unique_id for sensor in _create_available_sensors(coordinator, set())
+            sensor.unique_id
+            for sensor in create_entities(coordinator, set(), *SENSOR_FINDERS)
         }
         coordinator.data["system"]["stats"] = {
             "dio": [1, 2],
             "dios": [1, 2, 3, 4, 5, 6],
         }
         later_ids = {
-            sensor.unique_id for sensor in _create_available_sensors(coordinator, set())
+            sensor.unique_id
+            for sensor in create_entities(coordinator, set(), *SENSOR_FINDERS)
         }
         assert "beszel_entry_system_stats_dr" not in initial_ids
         assert "beszel_entry_system_stats_dr" in later_ids
@@ -257,10 +264,14 @@ class TestBeszelSensor:
             "beszel_entry_system_stats_cpu"
         }
         with patch(
-            "custom_components.beszel.sensor.BeszelSensor",
-            side_effect=AssertionError("known sensors should not be reconstructed"),
-        ):
+            "custom_components.beszel.sensor.BeszelSensor", wraps=BeszelSensor
+        ) as sensor_class:
             listener()
+        constructed = {call.args[2] for call in sensor_class.call_args_list}
+        assert constructed.isdisjoint(
+            {"beszel_entry_system_stats_cpu", "beszel_entry_system_status_status"}
+        )
+        assert async_add_entities.call_count == 2
 
     async def test_device_details_follow_system_changes(self, hass):
         """Coordinator updates refresh an existing device's Beszel metadata."""
@@ -294,7 +305,7 @@ class TestBeszelSensor:
         coordinator.data["system"].update(
             {"name": "New Name", "info": {"os": 0, "v": "1.2.3"}}
         )
-        listener = coordinator.async_add_listener.call_args.args[0]
+        listener = coordinator.async_add_listener.call_args_list[0].args[0]
         listener()
         device = dr.async_get(hass).async_get(device.id)
         assert device.model == "Linux"
@@ -310,7 +321,7 @@ def test_missing_operating_system_is_none():
     coordinator.data = {"system": {"info": {"os": 0}}}
     sensor = next(
         sensor
-        for sensor in _create_available_sensors(coordinator, set())
+        for sensor in create_entities(coordinator, set(), *SENSOR_FINDERS)
         if sensor.unique_id.endswith("_info_os")
     )
     assert sensor.native_value == "Linux"
@@ -320,7 +331,7 @@ def test_missing_operating_system_is_none():
         assert "model" not in sensor.device_info.as_dict()
         assert not any(
             sensor.unique_id.endswith("_info_os")
-            for sensor in _create_available_sensors(coordinator, set())
+            for sensor in create_entities(coordinator, set(), *SENSOR_FINDERS)
         )
 
 
@@ -342,7 +353,7 @@ def test_temperature_names_follow_the_cpu_thermal_rule():
     }
     by_key = {
         sensor.unique_id.rsplit("_temperature_", 1)[1]: sensor
-        for sensor in _create_available_sensors(coordinator, set())
+        for sensor in create_entities(coordinator, set(), *SENSOR_FINDERS)
         if "_temperature_" in sensor.unique_id
     }
     assert by_key["cpu_thermal"].translation_key == "cpu_temperature"
@@ -385,7 +396,7 @@ def test_summary_metrics_preserve_zero_and_omit_missing_values(info, expected):
     coordinator.data = {"system": {"info": info}}
     sensors = {
         sensor.entity_description.key: sensor
-        for sensor in _create_available_sensors(coordinator, set())
+        for sensor in create_entities(coordinator, set(), *SENSOR_FINDERS)
         if sensor.entity_description.data_source == "info"
     }
     assert {key: sensor.native_value for key, sensor in sensors.items()} == expected

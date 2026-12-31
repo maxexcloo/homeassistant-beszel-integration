@@ -1,17 +1,21 @@
 """Binary sensor platform for Beszel."""
 
+from collections.abc import Iterator
+from typing import Any
+
 from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
     BinarySensorEntity,
     BinarySensorEntityDescription,
 )
 from homeassistant.const import EntityCategory
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import ATTR_SMART_STATE
 from .coordinator import BeszelConfigEntry
-from .smart import BeszelSmartEntity, smart_unique_id
+from .entity import EntityCandidate, async_discover_entities
+from .smart import BeszelSmartEntity
 
 SMART_HEALTH = BinarySensorEntityDescription(
     key=ATTR_SMART_STATE,
@@ -23,30 +27,20 @@ SMART_HEALTH = BinarySensorEntityDescription(
 _SMART_STATES = {"PASSED": False, "WARNING": True, "FAILED": True}
 
 
+def _find_smart_problems(system_data: dict[str, Any]) -> Iterator[EntityCandidate]:
+    """List the health sensor for each disk on a system."""
+    for disk_id in system_data.get("smart_devices", {}):
+        suffix = f"smart_{disk_id}_{SMART_HEALTH.key}"
+        yield BeszelSmartProblem, suffix, SMART_HEALTH, disk_id
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: BeszelConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up disk health sensors and discover later disk reports."""
-    coordinator = entry.runtime_data
-    known_unique_ids: set[str] = set()
-
-    @callback
-    def async_discover_entities() -> None:
-        new_entities = [
-            BeszelSmartProblem(coordinator, system_id, disk_id, SMART_HEALTH)
-            for system_id, system in coordinator.data.items()
-            for disk_id in system.get("smart_devices", {})
-            if smart_unique_id(coordinator, system_id, disk_id, SMART_HEALTH)
-            not in known_unique_ids
-        ]
-        if new_entities:
-            known_unique_ids.update(entity.unique_id for entity in new_entities)
-            async_add_entities(new_entities)
-
-    async_discover_entities()
-    entry.async_on_unload(coordinator.async_add_listener(async_discover_entities))
+    async_discover_entities(entry, async_add_entities, _find_smart_problems)
 
 
 class BeszelSmartProblem(BeszelSmartEntity, BinarySensorEntity):
