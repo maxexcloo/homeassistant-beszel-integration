@@ -785,8 +785,10 @@ class BeszelCoordinatorSensor(BeszelEntity, SensorEntity):
         """Keep stale measurements unavailable while retaining their cached values."""
         if not super().available:
             return False
-        if self.entity_description.data_source != "stats":
+        if self.entity_description.data_source == "status":
             return True
+        if self.entity_description.data_source == "info":
+            return self.is_up
         created = self.system_data.get("stats_created")
         timestamp = (
             dt_util.parse_datetime(created) if isinstance(created, str) else None

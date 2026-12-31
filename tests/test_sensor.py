@@ -73,6 +73,22 @@ class TestBeszelSensor:
             assert sensor.available is expected
         assert sensor.native_value == 10
 
+    @pytest.mark.parametrize(("status", "expected"), [("up", True), ("down", False)])
+    def test_info_is_unavailable_while_a_system_is_down(self, status, expected):
+        """A system that is down keeps its status but no stale details."""
+        coordinator = MagicMock()
+        coordinator.config_entry.entry_id = "entry"
+        coordinator.data = {"system": {"status": status, "info": {"u": 60, "dt": 40}}}
+        sensors = {
+            sensor.entity_description.translation_key: sensor.available
+            for sensor in _create_available_sensors(coordinator, set())
+        }
+        assert sensors == {
+            "dashboard_temperature": expected,
+            "status": True,
+            "uptime": expected,
+        }
+
     @pytest.mark.parametrize(
         ("stats", "expected"),
         [
