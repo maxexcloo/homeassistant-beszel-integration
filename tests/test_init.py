@@ -581,6 +581,96 @@ async def test_disk_entities_keep_automatic_entity_ids(hass):
     assert hass.states.get("sensor.server_wd40_1234_temperature").state == "30.0"
 
 
+async def test_stale_unnamed_gpu_entities_are_removed_on_setup(hass):
+    """Entities stranded by changing GPU keys go; customised and valid ones stay."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={"host": "http://beszel.local", "password": "password", "username": "u"},
+        version=4,
+    )
+    entry.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, f"{entry.entry_id}_system")},
+        name="Server",
+    )
+    registry = er.async_get(hass)
+    prefix = f"beszel_{entry.entry_id}_system"
+
+    def register(suffix, name):
+        return registry.async_get_or_create(
+            "sensor",
+            DOMAIN,
+            f"{prefix}_{suffix}",
+            config_entry=entry,
+            device_id=device.id,
+            has_entity_name=True,
+            object_id_base=name,
+            original_name=name,
+        ).entity_id
+
+    stale = [
+        register("stats_g_12545_u", "N/A Usage"),
+        register("stats_g_12798_mt", "N/A 12798 Memory Total"),
+        register("stats_g_12798_u", "N/A 12798 Usage"),
+        register("temperature_N/A", "Temperature N/A"),
+        register("temperature_N/A 12798", "Temperature N/A 12798"),
+    ]
+    renamed = register("stats_g_19765_u", "N/A 19765 Usage")
+    registry.async_update_entity(renamed, name="Desk GPU Usage")
+    moved = register("temperature_N/A 19765", "Temperature N/A 19765")
+    registry.async_update_entity(moved, new_entity_id="sensor.desk_gpu_temperature")
+    kept = [
+        renamed,
+        "sensor.desk_gpu_temperature",
+        register("stats_g_0_u", "NVIDIA RTX 4090 Usage"),
+        register("stats_g_1_u", "1 Usage"),
+        register("stats_g_card0_u", "AMD Radeon AI PRO R9700 Usage"),
+        register("stats_efs_12798_u", "N/A 12798 Usage"),
+        register("temperature_amdgpu_edge", "Temperature AMDGPU Edge"),
+    ]
+
+    with patch("custom_components.beszel.BeszelApiClient", autospec=True) as api_class:
+        api = api_class.return_value
+        api.host = "http://beszel.local"
+        api.async_get_containers.return_value = []
+        api.async_get_network_monitors.return_value = []
+        api.async_get_smart_devices.return_value = []
+        api.async_get_system_details.return_value = {}
+        api.async_get_systems.return_value = [
+            {"id": "system", "name": "Server", "status": "up"}
+        ]
+        api.async_get_latest_system_stats.return_value = {
+            "system": {
+                "created": dt_util.utcnow().isoformat(),
+                "stats": {
+                    "g": {
+                        "30001": {"n": "N/A 30001", "mt": 1024, "u": 1},
+                        "40002": {"n": "N/A 40002", "mt": 16368, "u": 2},
+                    },
+                    "t": {"N/A 30001": 46, "N/A 40002": 44},
+                },
+            }
+        }
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert [entity_id for entity_id in stale if registry.async_get(entity_id)] == []
+    assert [entity_id for entity_id in kept if not registry.async_get(entity_id)] == []
+    assert {
+        entity.entity_id: entity.unique_id.removeprefix(f"{prefix}_")
+        for entity in er.async_entries_for_config_entry(registry, entry.entry_id)
+        if "placeholder" in entity.unique_id
+    } == {
+        "sensor.server_gpu_1_memory_total": "stats_g_placeholder_1_mt",
+        "sensor.server_gpu_1_usage": "stats_g_placeholder_1_u",
+        "sensor.server_gpu_2_memory_total": "stats_g_placeholder_2_mt",
+        "sensor.server_gpu_2_usage": "stats_g_placeholder_2_u",
+        "sensor.server_temperature_gpu_1": "temperature_placeholder_gpu_1",
+        "sensor.server_temperature_gpu_2": "temperature_placeholder_gpu_2",
+    }
+
+
 @pytest.mark.parametrize(
     ("method", "behaviour", "expected"),
     [

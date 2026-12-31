@@ -55,11 +55,42 @@ _TEMPERATURE_WORDS = {
 }
 
 
+_PLACEHOLDER_GPU_NAME = "N/A"
+
+
 def _temperature_name(key: str) -> str:
     """Return a readable name for a Beszel temperature key."""
     return " ".join(
         _TEMPERATURE_WORDS.get(word.lower(), word[:1].upper() + word[1:])
         for word in key.replace("_", " ").split()
+    )
+
+
+def _is_placeholder_gpu(key: str, item: dict[str, Any]) -> bool:
+    """Return whether Beszel could not name a GPU.
+
+    The agent's rocm-smi collector keys AMD GPUs by the kernel's GUID, which
+    changes between boots, and names them "N/A" when the card series is unknown.
+    Beszel appends the key to names shared by several GPUs.
+    """
+    return item.get("n") in (_PLACEHOLDER_GPU_NAME, f"{_PLACEHOLDER_GPU_NAME} {key}")
+
+
+def placeholder_gpu_keys(stats: dict[str, Any]) -> list[str]:
+    """Return the keys of a system's unnamed GPUs in a stable order.
+
+    Total memory is the only lasting detail Beszel reports for them, so the
+    largest GPU comes first and the changing key only separates equal ones.
+    """
+    gpus = mapping(stats.get("g"))
+    keys = [key for key in gpus if _is_placeholder_gpu(key, mapping(gpus[key]))]
+    return sorted(
+        keys,
+        key=lambda key: (
+            -(as_number(gpus[key].get("mt")) or 0),
+            as_number(key) or 0,
+            key,
+        ),
     )
 
 
@@ -69,12 +100,15 @@ def _find_system_sensors(system_data: dict[str, Any]) -> Iterator[EntityCandidat
         yield BeszelSensor, f"{description.data_source}_{description.key}", description
 
     stats = mapping(system_data.get("stats"))
+    placeholder_gpus = placeholder_gpu_keys(stats)
     for parent_key, descriptions, placeholder in (
         ("efs", EXTRA_FS_SENSOR_DESCRIPTIONS, "filesystem"),
         ("g", GPU_SENSOR_DESCRIPTIONS, "gpu"),
     ):
         items = mapping(stats.get(parent_key))
         for item_key in sorted(items, key=str):
+            if parent_key == "g" and item_key in placeholder_gpus:
+                continue
             item = mapping(items.get(item_key))
             item_name = item.get("n") or item_key if parent_key == "g" else item_key
             for description in descriptions:
@@ -87,8 +121,30 @@ def _find_system_sensors(system_data: dict[str, Any]) -> Iterator[EntityCandidat
                     {placeholder: str(item_name)},
                 )
 
+    # Unnamed GPUs are identified by position, since their keys and names change.
+    gpus = mapping(stats.get("g"))
+    placeholder_names = {gpus[key]["n"] for key in placeholder_gpus}
+    for position in range(len(placeholder_gpus)):
+        for description in GPU_SENSOR_DESCRIPTIONS:
+            yield (
+                BeszelPlaceholderGpuSensor,
+                f"stats_g_placeholder_{position + 1}_{description.key}",
+                description,
+                position,
+            )
+        yield (
+            BeszelPlaceholderGpuTemperatureSensor,
+            f"temperature_placeholder_gpu_{position + 1}",
+            position,
+        )
+
     for temperature_key in sorted(mapping(stats.get("t")), key=str):
-        yield BeszelTemperatureSensor, f"temperature_{temperature_key}", temperature_key
+        if temperature_key not in placeholder_names:
+            yield (
+                BeszelTemperatureSensor,
+                f"temperature_{temperature_key}",
+                temperature_key,
+            )
 
 
 # Systems come first so their devices exist before the container devices under them.
@@ -194,6 +250,34 @@ class BeszelNestedSensor(BeszelCoordinatorSensor):
         return description_value(mapping(item), self.entity_description)
 
 
+class BeszelPlaceholderGpuSensor(BeszelCoordinatorSensor):
+    """Sensor for a GPU that Beszel reports without a lasting key or name."""
+
+    def __init__(
+        self,
+        coordinator: BeszelDataUpdateCoordinator,
+        system_id: str,
+        unique_id: str,
+        description: BeszelSensorDescription,
+        position: int,
+    ) -> None:
+        """Initialise the sensor for the GPU at a position among unnamed GPUs."""
+        super().__init__(coordinator, system_id, unique_id, description)
+        self._position = position
+        self._attr_translation_placeholders = {"gpu": f"GPU {position + 1}"}
+
+    @property
+    def native_value(self) -> Any:
+        """Return the state of the sensor."""
+        stats = mapping(self.system_data.get("stats"))
+        keys = placeholder_gpu_keys(stats)
+        if self._position >= len(keys):
+            return None
+        return description_value(
+            mapping(stats["g"][keys[self._position]]), self.entity_description
+        )
+
+
 class BeszelSensor(BeszelCoordinatorSensor):
     """Representation of a Beszel sensor."""
 
@@ -254,3 +338,28 @@ class BeszelTemperatureSensor(BeszelCoordinatorSensor):
         """Return the state of the sensor."""
         temperatures = mapping(mapping(self.system_data.get("stats")).get("t"))
         return as_number(temperatures.get(self._temperature_key))
+
+
+class BeszelPlaceholderGpuTemperatureSensor(BeszelTemperatureSensor):
+    """Temperature of a GPU that Beszel reports without a lasting key or name."""
+
+    def __init__(
+        self,
+        coordinator: BeszelDataUpdateCoordinator,
+        system_id: str,
+        unique_id: str,
+        position: int,
+    ) -> None:
+        """Initialise the sensor for the GPU at a position among unnamed GPUs."""
+        super().__init__(coordinator, system_id, unique_id, f"GPU {position + 1}")
+        self._position = position
+
+    @property
+    def native_value(self) -> Any:
+        """Return the temperature Beszel lists under the GPU's current name."""
+        stats = mapping(self.system_data.get("stats"))
+        keys = placeholder_gpu_keys(stats)
+        if self._position >= len(keys):
+            return None
+        name = stats["g"][keys[self._position]]["n"]
+        return as_number(mapping(stats.get("t")).get(name))
