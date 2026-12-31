@@ -672,3 +672,207 @@ async def test_device_can_be_removed_from_unloaded_entry(hass):
     )
 
     assert await async_remove_config_entry_device(hass, entry, device)
+
+
+async def test_entity_identities_never_change(hass):
+    """Every platform keeps its exact unique IDs, translation keys and devices."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={"host": "http://beszel.local", "password": "password", "username": "u"},
+        entry_id="hub",
+        options={CONF_CONTAINERS: True, CONF_NETWORK_PROBES: True},
+        version=4,
+    )
+    entry.add_to_hass(hass)
+    disk_activity = [1, 2, 3, 4, 5, 6]
+    with patch("custom_components.beszel.BeszelApiClient", autospec=True) as api_class:
+        api = api_class.return_value
+        api.host = "http://beszel.local"
+        api.async_get_containers.return_value = [
+            {
+                "id": "c1",
+                "system": "system",
+                "cpu": 1,
+                "health": 2,
+                "memory": 3,
+                "net": 4,
+                "updated": 5,
+            }
+        ]
+        api.async_get_network_monitors.return_value = [{"id": "m1", "system": "system"}]
+        api.async_get_latest_network_monitor_stats.return_value = {
+            "m1": {
+                "total_count": 1,
+                "success_count": 1,
+                "res_sum": 1,
+                "res_min": 1,
+                "res_max": 1,
+            }
+        }
+        api.async_get_smart_devices.return_value = [
+            {
+                "attributes": [{"n": "PercentageUsed", "rv": 5}],
+                "cycles": 1,
+                "hours": 2,
+                "id": "d1",
+                "system": "system",
+                "temp": 30,
+            }
+        ]
+        api.async_get_system_details.return_value = {
+            "system": {"cores": 4, "cpu": "CPU", "kernel": "6.1", "os": 0}
+        }
+        api.async_get_systems.return_value = [
+            {
+                "id": "system",
+                "info": {"dt": 1, "pu": [2, 1], "sv": [9, 1], "t": 8, "u": 1, "v": "1"},
+            }
+        ]
+        api.async_get_latest_system_stats.return_value = {
+            "system": {
+                "stats": {
+                    **dict.fromkeys(("cpu", "d", "dp", "du", "m", "mb", "mp"), 1),
+                    **dict.fromkeys(("mu", "mz", "s", "su"), 1),
+                    "b": [1, 2],
+                    "bat": [80, 3],
+                    "dio": [1, 2],
+                    "dios": disk_activity,
+                    "efs": {
+                        "fs": {"d": 9, "dios": disk_activity, "du": 3, "rb": 1, "wb": 1}
+                    },
+                    "g": {"0": {"mt": 9, "mu": 3, "p": 5, "pp": 6, "u": 7}},
+                    "la": [1, 2, 3],
+                    "t": {"cpu_thermal": 40, "nvme": 30},
+                }
+            }
+        }
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    devices = dr.async_get(hass)
+    identities: dict[str, dict[str, str]] = {}
+    for entity in er.async_entries_for_config_entry(er.async_get(hass), "hub"):
+        ((_, device),) = devices.async_get(entity.device_id).identifiers
+        identities.setdefault(f"{entity.domain} {device}", {})[
+            entity.unique_id.removeprefix("beszel_hub_system_")
+        ] = entity.translation_key
+    assert identities == {
+        "binary_sensor hub_system": {
+            "smart_d1_state": "smart_problem",
+        },
+        "sensor hub_network_probes": {
+            "probe_m1_packet_loss": "probe_packet_loss",
+            "probe_m1_res_max": "probe_max_response_time",
+            "probe_m1_res_min": "probe_min_response_time",
+            "probe_m1_response_time": "probe_response_time",
+        },
+        "sensor hub_system": {
+            "info_c": "cpu_cores",
+            "info_dt": "dashboard_temperature",
+            "info_failed_services": "failed_services",
+            "info_k": "kernel_version",
+            "info_m": "cpu_model",
+            "info_os": "operating_system",
+            "info_package_updates": "package_updates",
+            "info_security_updates": "security_updates",
+            "info_services": "services",
+            "info_t": "cpu_threads",
+            "info_u": "uptime",
+            "info_v": "agent_version",
+            "smart_d1_cycles": "smart_power_cycles",
+            "smart_d1_hours": "smart_power_on_hours",
+            "smart_d1_temp": "smart_temperature",
+            "smart_d1_wear": "smart_wear",
+            "stats_battery_percent": "battery_level",
+            "stats_battery_state": "battery_state",
+            "stats_cpu": "cpu_usage",
+            "stats_d": "disk_total",
+            "stats_disk_io_utilisation_percent": "disk_io_utilisation",
+            "stats_disk_read_await_ms": "disk_read_await",
+            "stats_disk_read_time_percent": "disk_read_time",
+            "stats_disk_weighted_io_percent": "disk_weighted_io",
+            "stats_disk_write_await_ms": "disk_write_await",
+            "stats_disk_write_time_percent": "disk_write_time",
+            "stats_dp": "disk_usage",
+            "stats_dr": "disk_read_speed",
+            "stats_du": "disk_used",
+            "stats_dw": "disk_write_speed",
+            "stats_efs_fs_d": "filesystem_total",
+            "stats_efs_fs_dp": "filesystem_usage",
+            "stats_efs_fs_du": "filesystem_used",
+            "stats_efs_fs_io_utilisation_percent": "filesystem_io_utilisation",
+            "stats_efs_fs_r": "filesystem_read_speed",
+            "stats_efs_fs_read_await_ms": "filesystem_read_await",
+            "stats_efs_fs_read_time_percent": "filesystem_read_time",
+            "stats_efs_fs_w": "filesystem_write_speed",
+            "stats_efs_fs_weighted_io_percent": "filesystem_weighted_io",
+            "stats_efs_fs_write_await_ms": "filesystem_write_await",
+            "stats_efs_fs_write_time_percent": "filesystem_write_time",
+            "stats_g_0_mt": "gpu_memory_total",
+            "stats_g_0_mu": "gpu_memory_used",
+            "stats_g_0_p": "gpu_power_draw",
+            "stats_g_0_pp": "gpu_package_power",
+            "stats_g_0_u": "gpu_usage",
+            "stats_load_average_15m": "load_average_15m",
+            "stats_load_average_1m": "load_average_1m",
+            "stats_load_average_5m": "load_average_5m",
+            "stats_m": "memory_total",
+            "stats_mb": "memory_buffer_cache",
+            "stats_mp": "memory_usage",
+            "stats_mu": "memory_used",
+            "stats_mz": "memory_zfs_arc",
+            "stats_nr": "network_received_speed",
+            "stats_ns": "network_sent_speed",
+            "stats_s": "swap_total",
+            "stats_sp": "swap_usage",
+            "stats_su": "swap_used",
+            "status_status": "status",
+            "temperature_cpu_thermal": "cpu_temperature",
+            "temperature_nvme": "temperature",
+        },
+        "sensor hub_system_container_c1": {
+            "container_c1_cpu": "container_cpu_usage",
+            "container_c1_health": "container_health",
+            "container_c1_memory": "container_memory_used",
+            "container_c1_net": "container_network_speed",
+            "container_c1_updated": "container_last_report",
+        },
+    }
+
+
+async def test_returning_container_is_rediscovered_after_device_removal(hass):
+    """A container that starts again gets its device back without a reload."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={"host": "http://beszel.local", "password": "password", "username": "u"},
+        options={CONF_CONTAINERS: True},
+        version=4,
+    )
+    entry.add_to_hass(hass)
+    devices = dr.async_get(hass)
+    identifier = (DOMAIN, f"{entry.entry_id}_system_container_c1")
+    container = {"id": "c1", "system": "system", "cpu": 1}
+    with patch("custom_components.beszel.BeszelApiClient", autospec=True) as api_class:
+        api = api_class.return_value
+        api.async_get_containers.return_value = [container]
+        api.async_get_latest_system_stats.return_value = {}
+        api.async_get_smart_devices.return_value = []
+        api.async_get_system_details.return_value = {}
+        api.async_get_systems.return_value = [{"id": "system", "status": "up"}]
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+        api.async_get_containers.return_value = []
+        await entry.runtime_data.async_refresh()
+        device = devices.async_get_device_by_identifier(identifier, entry.entry_id)
+        assert await async_remove_config_entry_device(hass, entry, device)
+        devices.async_remove_device(device.id)
+        await hass.async_block_till_done()
+
+        api.async_get_containers.return_value = [container]
+        await entry.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+    assert devices.async_get_device_by_identifier(identifier, entry.entry_id)
+    assert er.async_get(hass).async_get_entity_id(
+        "sensor", DOMAIN, f"beszel_{entry.entry_id}_system_container_c1_cpu"
+    )

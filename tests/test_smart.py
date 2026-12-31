@@ -4,7 +4,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from custom_components.beszel.smart import create_smart_sensors
+from custom_components.beszel.entity import create_entities
+from custom_components.beszel.smart import find_smart_sensors
 
 
 @pytest.mark.parametrize(
@@ -47,5 +48,5 @@ def test_remaining_life_only_for_disks_that_report_it(attributes, expected):
     coordinator.data = {
         "system": {"smart_devices": {"disk": {"attributes": attributes}}}
     }
-    sensors = create_smart_sensors(coordinator, set())
+    sensors = create_entities(coordinator, set(), find_smart_sensors)
     assert [sensor.native_value for sensor in sensors] == expected

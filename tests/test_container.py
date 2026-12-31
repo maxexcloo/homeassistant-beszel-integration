@@ -9,14 +9,15 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.beszel.const import DOMAIN
-from custom_components.beszel.sensor import _create_available_sensors
+from custom_components.beszel.entity import create_entities
+from custom_components.beszel.sensor import SENSOR_FINDERS
 
 
 def container_sensors(coordinator):
     """Return container sensors from normal platform discovery keyed by field."""
     return {
         sensor.unique_id.rsplit("_", 1)[1]: sensor
-        for sensor in _create_available_sensors(coordinator, set())
+        for sensor in create_entities(coordinator, set(), *SENSOR_FINDERS)
         if "_container_" in sensor.unique_id
     }
 

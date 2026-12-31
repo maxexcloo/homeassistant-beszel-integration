@@ -1,145 +1,44 @@
 """Sensor platform for Beszel."""
 
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Iterator
 from datetime import timedelta
 from typing import Any
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
-    SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import (
-    PERCENTAGE,
-    EntityCategory,
-    UnitOfDataRate,
-    UnitOfInformation,
-    UnitOfPower,
-    UnitOfTemperature,
-    UnitOfTime,
-)
+from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .const import (
-    ATTR_AGENT_VERSION,
-    ATTR_CORES,
-    ATTR_CPU_MODEL,
-    ATTR_KERNEL_VERSION,
-    ATTR_OS,
-    STATS_MAX_AGE,
-)
-from .container import container_details, create_container_sensors
+from .const import ATTR_OS, STATS_MAX_AGE
+from .container import container_details, find_container_sensors
 from .coordinator import BeszelConfigEntry, BeszelDataUpdateCoordinator
 from .data import as_number
+from .descriptions import (
+    EXTRA_FS_SENSOR_DESCRIPTIONS,
+    GPU_SENSOR_DESCRIPTIONS,
+    INFO_SENSOR_DESCRIPTIONS,
+    STATS_SENSOR_DESCRIPTIONS,
+    BeszelSensorDescription,
+    description_value,
+)
 from .entity import (
     BeszelEntity,
+    EntityCandidate,
+    async_discover_entities,
     container_identifier,
     device_details,
     device_identifier,
-    entity_unique_id,
     mapping,
     os_icon,
-    os_name,
 )
-from .network_probe import create_network_probe_sensors
-from .smart import create_smart_sensors
-
-ValueFunction = Callable[[dict[str, Any]], Any]
-
-
-@dataclass(frozen=True, kw_only=True)
-class BeszelSensorDescription(SensorEntityDescription):
-    """Describe a Beszel sensor."""
-
-    data_source: str = "stats"
-    entity_registry_enabled_default: bool = False
-    value_fn: ValueFunction | None = None
-
-
-_BATTERY_STATES = {
-    0: "unknown",
-    1: "empty",
-    2: "full",
-    3: "charging",
-    4: "discharging",
-    5: "idle",
-}
-
-# Beszel's binary capacities keep the existing decimal units.
-_UNIT_SCALES = {
-    PERCENTAGE: 1,
-    UnitOfInformation.GIGABYTES: 1024**3 / 1_000_000_000,
-    UnitOfInformation.MEGABYTES: 1024**2 / 1_000_000,
-}
-
-
-def _array_item(data: dict[str, Any], key: str, index: int) -> Any:
-    """Return an item from a Beszel array metric."""
-    values = data.get(key)
-    if isinstance(values, (list, tuple)) and len(values) > index:
-        return values[index]
-    return None
-
-
-def _megabytes_per_second(value: Any) -> float | None:
-    """Return MB/s from a Beszel byte rate."""
-    number = as_number(value)
-    return None if number is None else number / 1_000_000
-
-
-def _has_battery(data: dict[str, Any]) -> bool:
-    """Return whether Beszel reports a battery."""
-    values = data.get("bat")
-    return (
-        isinstance(values, (list, tuple))
-        and len(values) >= 2
-        and list(values[:2]) != [0, 0]
-    )
-
-
-def _battery_percent(data: dict[str, Any]) -> float | None:
-    """Return the Beszel battery percentage."""
-    value = as_number(_array_item(data, "bat", 0))
-    return value if _has_battery(data) else None
-
-
-def _battery_state(data: dict[str, Any]) -> str | None:
-    """Return the Beszel battery charge state."""
-    value = as_number(_array_item(data, "bat", 1))
-    if value is None or not _has_battery(data):
-        return None
-    return _BATTERY_STATES.get(round(value), _BATTERY_STATES[0])
-
-
-def _used_percent(data: dict[str, Any], total_key: str, used_key: str) -> float | None:
-    """Return a percentage only when both source values are reported."""
-    total = as_number(data.get(total_key))
-    used = as_number(data.get(used_key))
-    if not total or used is None:
-        return None
-    return used / total * 100
-
-
-def _normalise_value(value: Any, native_unit: str | None) -> Any:
-    """Normalise values whose Home Assistant representation is constrained."""
-    if native_unit not in _UNIT_SCALES:
-        return value
-    number = as_number(value)
-    return None if number is None else number * _UNIT_SCALES[native_unit]
-
-
-def _uptime_value(data: dict[str, Any]) -> float | None:
-    """Return a valid duration from a Beszel uptime value."""
-    seconds = as_number(data.get("u"))
-    if seconds is None or seconds < 0:
-        return None
-    return int(seconds) if seconds.is_integer() else seconds
-
+from .network_probe import find_network_probe_sensors
+from .smart import find_smart_sensors
 
 # Words in Beszel temperature keys that have established capitalisation.
 _TEMPERATURE_WORDS = {
@@ -164,557 +63,41 @@ def _temperature_name(key: str) -> str:
     )
 
 
-def _temperature_value(system_data: dict[str, Any], key: str) -> float | None:
-    """Return a Beszel temperature in degrees Celsius."""
-    temperatures = mapping(mapping(system_data.get("stats")).get("t"))
-    return as_number(temperatures.get(key))
+def _find_system_sensors(system_data: dict[str, Any]) -> Iterator[EntityCandidate]:
+    """List the sensors for a system's own details and statistics."""
+    for description in (*INFO_SENSOR_DESCRIPTIONS, *STATS_SENSOR_DESCRIPTIONS):
+        yield BeszelSensor, f"{description.data_source}_{description.key}", description
 
-
-def _description_value(
-    data: dict[str, Any], description: BeszelSensorDescription
-) -> Any:
-    """Apply the description's value function or its default conversion."""
-    if description.value_fn:
-        return description.value_fn(data)
-    return _normalise_value(
-        data.get(description.key), description.native_unit_of_measurement
-    )
-
-
-def _standard_value(
-    system_data: dict[str, Any], description: BeszelSensorDescription
-) -> Any:
-    """Return a value for a standard sensor description."""
-    if description.data_source == "status":
-        status = str(system_data.get("status")).lower()
-        return status if status in description.options else "unknown"
-
-    return _description_value(
-        mapping(system_data.get(description.data_source)), description
-    )
-
-
-def _nested_value(
-    system_data: dict[str, Any],
-    parent_key: str,
-    item_key: str,
-    description: BeszelSensorDescription,
-) -> Any:
-    """Return a value from a nested Beszel statistics mapping."""
     stats = mapping(system_data.get("stats"))
-    parent = mapping(stats.get(parent_key))
-    return _description_value(mapping(parent.get(item_key)), description)
+    for parent_key, descriptions, placeholder in (
+        ("efs", EXTRA_FS_SENSOR_DESCRIPTIONS, "filesystem"),
+        ("g", GPU_SENSOR_DESCRIPTIONS, "gpu"),
+    ):
+        items = mapping(stats.get(parent_key))
+        for item_key in sorted(items, key=str):
+            item = mapping(items.get(item_key))
+            item_name = item.get("n") or item_key if parent_key == "g" else item_key
+            for description in descriptions:
+                yield (
+                    BeszelNestedSensor,
+                    f"stats_{parent_key}_{item_key}_{description.key}",
+                    description,
+                    parent_key,
+                    item_key,
+                    {placeholder: str(item_name)},
+                )
+
+    for temperature_key in sorted(mapping(stats.get("t")), key=str):
+        yield BeszelTemperatureSensor, f"temperature_{temperature_key}", temperature_key
 
 
-INFO_SENSOR_DESCRIPTIONS = (
-    BeszelSensorDescription(
-        key=ATTR_AGENT_VERSION,
-        translation_key="agent_version",
-        entity_registry_enabled_default=True,
-        data_source="info",
-        entity_category=EntityCategory.DIAGNOSTIC,
-    ),
-    BeszelSensorDescription(
-        key=ATTR_CORES,
-        translation_key="cpu_cores",
-        data_source="info",
-        entity_category=EntityCategory.DIAGNOSTIC,
-    ),
-    BeszelSensorDescription(
-        key=ATTR_CPU_MODEL,
-        translation_key="cpu_model",
-        data_source="info",
-        entity_category=EntityCategory.DIAGNOSTIC,
-    ),
-    BeszelSensorDescription(
-        key="t",
-        translation_key="cpu_threads",
-        data_source="info",
-        entity_category=EntityCategory.DIAGNOSTIC,
-    ),
-    BeszelSensorDescription(
-        key="dt",
-        translation_key="dashboard_temperature",
-        data_source="info",
-        device_class=SensorDeviceClass.TEMPERATURE,
-        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: as_number(data.get("dt")),
-    ),
-    BeszelSensorDescription(
-        key="failed_services",
-        translation_key="failed_services",
-        data_source="info",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _array_item(data, "sv", 1),
-    ),
-    BeszelSensorDescription(
-        key=ATTR_KERNEL_VERSION,
-        translation_key="kernel_version",
-        data_source="info",
-        entity_category=EntityCategory.DIAGNOSTIC,
-    ),
-    BeszelSensorDescription(
-        key=ATTR_OS,
-        translation_key="operating_system",
-        entity_registry_enabled_default=True,
-        data_source="info",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda data: os_name(data.get(ATTR_OS)),
-    ),
-    BeszelSensorDescription(
-        key="package_updates",
-        translation_key="package_updates",
-        data_source="info",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _array_item(data, "pu", 0),
-    ),
-    BeszelSensorDescription(
-        key="security_updates",
-        translation_key="security_updates",
-        data_source="info",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _array_item(data, "pu", 1),
-    ),
-    BeszelSensorDescription(
-        key="services",
-        translation_key="services",
-        data_source="info",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _array_item(data, "sv", 0),
-    ),
-    BeszelSensorDescription(
-        key="u",
-        translation_key="uptime",
-        entity_registry_enabled_default=True,
-        data_source="info",
-        device_class=SensorDeviceClass.DURATION,
-        entity_category=EntityCategory.DIAGNOSTIC,
-        native_unit_of_measurement=UnitOfTime.SECONDS,
-        value_fn=_uptime_value,
-    ),
+# Systems come first so their devices exist before the container devices under them.
+SENSOR_FINDERS = (
+    _find_system_sensors,
+    find_container_sensors,
+    find_network_probe_sensors,
+    find_smart_sensors,
 )
-
-STATS_SENSOR_DESCRIPTIONS = (
-    BeszelSensorDescription(
-        key="battery_percent",
-        translation_key="battery_level",
-        device_class=SensorDeviceClass.BATTERY,
-        native_unit_of_measurement=PERCENTAGE,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=_battery_percent,
-    ),
-    BeszelSensorDescription(
-        key="battery_state",
-        translation_key="battery_state",
-        device_class=SensorDeviceClass.ENUM,
-        options=sorted(_BATTERY_STATES.values()),
-        value_fn=_battery_state,
-    ),
-    BeszelSensorDescription(
-        key="cpu",
-        translation_key="cpu_usage",
-        entity_registry_enabled_default=True,
-        native_unit_of_measurement=PERCENTAGE,
-        state_class=SensorStateClass.MEASUREMENT,
-    ),
-    BeszelSensorDescription(
-        key="disk_io_utilisation_percent",
-        translation_key="disk_io_utilisation",
-        native_unit_of_measurement=PERCENTAGE,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: as_number(_array_item(data, "dios", 2)),
-    ),
-    BeszelSensorDescription(
-        key="disk_read_await_ms",
-        translation_key="disk_read_await",
-        device_class=SensorDeviceClass.DURATION,
-        native_unit_of_measurement=UnitOfTime.MILLISECONDS,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: as_number(_array_item(data, "dios", 3)),
-    ),
-    BeszelSensorDescription(
-        key="dr",
-        translation_key="disk_read_speed",
-        device_class=SensorDeviceClass.DATA_RATE,
-        native_unit_of_measurement=UnitOfDataRate.MEGABYTES_PER_SECOND,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _megabytes_per_second(_array_item(data, "dio", 0)),
-    ),
-    BeszelSensorDescription(
-        key="disk_read_time_percent",
-        translation_key="disk_read_time",
-        native_unit_of_measurement=PERCENTAGE,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: as_number(_array_item(data, "dios", 0)),
-    ),
-    BeszelSensorDescription(
-        key="d",
-        translation_key="disk_total",
-        device_class=SensorDeviceClass.DATA_SIZE,
-        entity_category=EntityCategory.DIAGNOSTIC,
-        native_unit_of_measurement=UnitOfInformation.GIGABYTES,
-    ),
-    BeszelSensorDescription(
-        key="dp",
-        translation_key="disk_usage",
-        entity_registry_enabled_default=True,
-        native_unit_of_measurement=PERCENTAGE,
-        state_class=SensorStateClass.MEASUREMENT,
-    ),
-    BeszelSensorDescription(
-        key="du",
-        translation_key="disk_used",
-        device_class=SensorDeviceClass.DATA_SIZE,
-        native_unit_of_measurement=UnitOfInformation.GIGABYTES,
-        state_class=SensorStateClass.MEASUREMENT,
-    ),
-    BeszelSensorDescription(
-        key="disk_weighted_io_percent",
-        translation_key="disk_weighted_io",
-        native_unit_of_measurement=PERCENTAGE,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: as_number(_array_item(data, "dios", 5)),
-    ),
-    BeszelSensorDescription(
-        key="disk_write_await_ms",
-        translation_key="disk_write_await",
-        device_class=SensorDeviceClass.DURATION,
-        native_unit_of_measurement=UnitOfTime.MILLISECONDS,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: as_number(_array_item(data, "dios", 4)),
-    ),
-    BeszelSensorDescription(
-        key="dw",
-        translation_key="disk_write_speed",
-        device_class=SensorDeviceClass.DATA_RATE,
-        native_unit_of_measurement=UnitOfDataRate.MEGABYTES_PER_SECOND,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _megabytes_per_second(_array_item(data, "dio", 1)),
-    ),
-    BeszelSensorDescription(
-        key="disk_write_time_percent",
-        translation_key="disk_write_time",
-        native_unit_of_measurement=PERCENTAGE,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: as_number(_array_item(data, "dios", 1)),
-    ),
-    *(
-        BeszelSensorDescription(
-            key=f"load_average_{minutes}m",
-            translation_key=f"load_average_{minutes}m",
-            state_class=SensorStateClass.MEASUREMENT,
-            value_fn=lambda data, index=index: as_number(
-                _array_item(data, "la", index)
-            ),
-        )
-        for index, minutes in enumerate((1, 5, 15))
-    ),
-    BeszelSensorDescription(
-        key="mb",
-        translation_key="memory_buffer_cache",
-        device_class=SensorDeviceClass.DATA_SIZE,
-        native_unit_of_measurement=UnitOfInformation.GIGABYTES,
-        state_class=SensorStateClass.MEASUREMENT,
-    ),
-    BeszelSensorDescription(
-        key="m",
-        translation_key="memory_total",
-        device_class=SensorDeviceClass.DATA_SIZE,
-        entity_category=EntityCategory.DIAGNOSTIC,
-        native_unit_of_measurement=UnitOfInformation.GIGABYTES,
-    ),
-    BeszelSensorDescription(
-        key="mp",
-        translation_key="memory_usage",
-        entity_registry_enabled_default=True,
-        native_unit_of_measurement=PERCENTAGE,
-        state_class=SensorStateClass.MEASUREMENT,
-    ),
-    BeszelSensorDescription(
-        key="mu",
-        translation_key="memory_used",
-        device_class=SensorDeviceClass.DATA_SIZE,
-        native_unit_of_measurement=UnitOfInformation.GIGABYTES,
-        state_class=SensorStateClass.MEASUREMENT,
-    ),
-    BeszelSensorDescription(
-        key="mz",
-        translation_key="memory_zfs_arc",
-        device_class=SensorDeviceClass.DATA_SIZE,
-        native_unit_of_measurement=UnitOfInformation.GIGABYTES,
-        state_class=SensorStateClass.MEASUREMENT,
-    ),
-    BeszelSensorDescription(
-        key="nr",
-        translation_key="network_received_speed",
-        device_class=SensorDeviceClass.DATA_RATE,
-        native_unit_of_measurement=UnitOfDataRate.MEGABYTES_PER_SECOND,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _megabytes_per_second(_array_item(data, "b", 1)),
-    ),
-    BeszelSensorDescription(
-        key="ns",
-        translation_key="network_sent_speed",
-        device_class=SensorDeviceClass.DATA_RATE,
-        native_unit_of_measurement=UnitOfDataRate.MEGABYTES_PER_SECOND,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _megabytes_per_second(_array_item(data, "b", 0)),
-    ),
-    BeszelSensorDescription(
-        key="status",
-        translation_key="status",
-        entity_registry_enabled_default=True,
-        data_source="status",
-        device_class=SensorDeviceClass.ENUM,
-        options=["down", "paused", "pending", "unknown", "up"],
-    ),
-    BeszelSensorDescription(
-        key="s",
-        translation_key="swap_total",
-        device_class=SensorDeviceClass.DATA_SIZE,
-        entity_category=EntityCategory.DIAGNOSTIC,
-        native_unit_of_measurement=UnitOfInformation.GIGABYTES,
-    ),
-    BeszelSensorDescription(
-        key="sp",
-        translation_key="swap_usage",
-        native_unit_of_measurement=PERCENTAGE,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _used_percent(data, "s", "su"),
-    ),
-    BeszelSensorDescription(
-        key="su",
-        translation_key="swap_used",
-        device_class=SensorDeviceClass.DATA_SIZE,
-        native_unit_of_measurement=UnitOfInformation.GIGABYTES,
-        state_class=SensorStateClass.MEASUREMENT,
-    ),
-)
-
-EXTRA_FS_SENSOR_DESCRIPTIONS = (
-    BeszelSensorDescription(
-        key="io_utilisation_percent",
-        translation_key="filesystem_io_utilisation",
-        native_unit_of_measurement=PERCENTAGE,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: as_number(_array_item(data, "dios", 2)),
-    ),
-    BeszelSensorDescription(
-        key="read_await_ms",
-        translation_key="filesystem_read_await",
-        device_class=SensorDeviceClass.DURATION,
-        native_unit_of_measurement=UnitOfTime.MILLISECONDS,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: as_number(_array_item(data, "dios", 3)),
-    ),
-    BeszelSensorDescription(
-        key="r",
-        translation_key="filesystem_read_speed",
-        device_class=SensorDeviceClass.DATA_RATE,
-        native_unit_of_measurement=UnitOfDataRate.MEGABYTES_PER_SECOND,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _megabytes_per_second(data.get("rb")),
-    ),
-    BeszelSensorDescription(
-        key="read_time_percent",
-        translation_key="filesystem_read_time",
-        native_unit_of_measurement=PERCENTAGE,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: as_number(_array_item(data, "dios", 0)),
-    ),
-    BeszelSensorDescription(
-        key="d",
-        translation_key="filesystem_total",
-        device_class=SensorDeviceClass.DATA_SIZE,
-        entity_category=EntityCategory.DIAGNOSTIC,
-        native_unit_of_measurement=UnitOfInformation.GIGABYTES,
-    ),
-    BeszelSensorDescription(
-        key="dp",
-        translation_key="filesystem_usage",
-        native_unit_of_measurement=PERCENTAGE,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _used_percent(data, "d", "du"),
-    ),
-    BeszelSensorDescription(
-        key="du",
-        translation_key="filesystem_used",
-        device_class=SensorDeviceClass.DATA_SIZE,
-        native_unit_of_measurement=UnitOfInformation.GIGABYTES,
-        state_class=SensorStateClass.MEASUREMENT,
-    ),
-    BeszelSensorDescription(
-        key="weighted_io_percent",
-        translation_key="filesystem_weighted_io",
-        native_unit_of_measurement=PERCENTAGE,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: as_number(_array_item(data, "dios", 5)),
-    ),
-    BeszelSensorDescription(
-        key="write_await_ms",
-        translation_key="filesystem_write_await",
-        device_class=SensorDeviceClass.DURATION,
-        native_unit_of_measurement=UnitOfTime.MILLISECONDS,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: as_number(_array_item(data, "dios", 4)),
-    ),
-    BeszelSensorDescription(
-        key="w",
-        translation_key="filesystem_write_speed",
-        device_class=SensorDeviceClass.DATA_RATE,
-        native_unit_of_measurement=UnitOfDataRate.MEGABYTES_PER_SECOND,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _megabytes_per_second(data.get("wb")),
-    ),
-    BeszelSensorDescription(
-        key="write_time_percent",
-        translation_key="filesystem_write_time",
-        native_unit_of_measurement=PERCENTAGE,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: as_number(_array_item(data, "dios", 1)),
-    ),
-)
-
-GPU_SENSOR_DESCRIPTIONS = (
-    BeszelSensorDescription(
-        key="mt",
-        translation_key="gpu_memory_total",
-        device_class=SensorDeviceClass.DATA_SIZE,
-        entity_category=EntityCategory.DIAGNOSTIC,
-        native_unit_of_measurement=UnitOfInformation.MEGABYTES,
-    ),
-    BeszelSensorDescription(
-        key="mu",
-        translation_key="gpu_memory_used",
-        device_class=SensorDeviceClass.DATA_SIZE,
-        native_unit_of_measurement=UnitOfInformation.MEGABYTES,
-        state_class=SensorStateClass.MEASUREMENT,
-    ),
-    BeszelSensorDescription(
-        key="pp",
-        translation_key="gpu_package_power",
-        device_class=SensorDeviceClass.POWER,
-        native_unit_of_measurement=UnitOfPower.WATT,
-        state_class=SensorStateClass.MEASUREMENT,
-    ),
-    BeszelSensorDescription(
-        key="p",
-        translation_key="gpu_power_draw",
-        device_class=SensorDeviceClass.POWER,
-        native_unit_of_measurement=UnitOfPower.WATT,
-        state_class=SensorStateClass.MEASUREMENT,
-    ),
-    BeszelSensorDescription(
-        key="u",
-        translation_key="gpu_usage",
-        native_unit_of_measurement=PERCENTAGE,
-        state_class=SensorStateClass.MEASUREMENT,
-    ),
-)
-
-
-def _standard_unique_id(
-    coordinator: BeszelDataUpdateCoordinator,
-    system_id: str,
-    description: BeszelSensorDescription,
-) -> str:
-    return entity_unique_id(
-        coordinator.config_entry.entry_id,
-        system_id,
-        f"{description.data_source}_{description.key}",
-    )
-
-
-def _nested_unique_id(
-    coordinator: BeszelDataUpdateCoordinator,
-    system_id: str,
-    parent_key: str,
-    item_key: str,
-    api_key: str,
-) -> str:
-    return entity_unique_id(
-        coordinator.config_entry.entry_id,
-        system_id,
-        f"stats_{parent_key}_{item_key}_{api_key}",
-    )
-
-
-def _temperature_unique_id(
-    coordinator: BeszelDataUpdateCoordinator, system_id: str, temperature_key: str
-) -> str:
-    return entity_unique_id(
-        coordinator.config_entry.entry_id, system_id, f"temperature_{temperature_key}"
-    )
-
-
-def _create_available_sensors(
-    coordinator: BeszelDataUpdateCoordinator, known_unique_ids: set[str]
-) -> list[SensorEntity]:
-    """Create sensors for newly reported Beszel values."""
-    entities: list[SensorEntity] = []
-    for system_id, system_data in coordinator.data.items():
-        for description in (*INFO_SENSOR_DESCRIPTIONS, *STATS_SENSOR_DESCRIPTIONS):
-            unique_id = _standard_unique_id(coordinator, system_id, description)
-            if unique_id in known_unique_ids:
-                continue
-            value = _standard_value(system_data, description)
-            if value is not None:
-                entities.append(BeszelSensor(coordinator, system_id, description))
-
-        stats = mapping(system_data.get("stats"))
-        for parent_key, descriptions, placeholder in (
-            ("efs", EXTRA_FS_SENSOR_DESCRIPTIONS, "filesystem"),
-            ("g", GPU_SENSOR_DESCRIPTIONS, "gpu"),
-        ):
-            items = mapping(stats.get(parent_key))
-            for item_key in sorted(items, key=str):
-                item = mapping(items.get(item_key))
-                item_name = item.get("n") or item_key if parent_key == "g" else item_key
-                for description in descriptions:
-                    unique_id = _nested_unique_id(
-                        coordinator,
-                        system_id,
-                        parent_key,
-                        item_key,
-                        description.key,
-                    )
-                    if unique_id in known_unique_ids:
-                        continue
-                    if (
-                        _nested_value(system_data, parent_key, item_key, description)
-                        is None
-                    ):
-                        continue
-                    entities.append(
-                        BeszelNestedSensor(
-                            coordinator,
-                            system_id,
-                            parent_key,
-                            item_key,
-                            description,
-                            {placeholder: str(item_name)},
-                        )
-                    )
-
-        temperatures = mapping(stats.get("t"))
-        for temperature_name in sorted(temperatures, key=str):
-            unique_id = _temperature_unique_id(coordinator, system_id, temperature_name)
-            if unique_id in known_unique_ids:
-                continue
-            if _temperature_value(system_data, temperature_name) is None:
-                continue
-            sensor = BeszelTemperatureSensor(coordinator, system_id, temperature_name)
-            entities.append(sensor)
-
-    entities.extend(create_container_sensors(coordinator, known_unique_ids))
-    entities.extend(create_network_probe_sensors(coordinator, known_unique_ids))
-    entities.extend(create_smart_sensors(coordinator, known_unique_ids))
-    return entities
 
 
 async def async_setup_entry(
@@ -725,7 +108,6 @@ async def async_setup_entry(
     """Set up Beszel sensor entities based on a config entry."""
     coordinator = entry.runtime_data
     device_registry = dr.async_get(hass)
-    known_unique_ids: set[str] = set()
 
     def update_device(identifier: tuple[str, str], details: dict[str, Any]) -> None:
         device = device_registry.async_get_device_by_identifier(
@@ -741,6 +123,7 @@ async def async_setup_entry(
         if changes:
             device_registry.async_update_device(device.id, **changes)
 
+    @callback
     def update_registered_devices() -> None:
         for system_id, system_data in coordinator.data.items():
             update_device(
@@ -753,32 +136,15 @@ async def async_setup_entry(
                     container_details(container_id, container),
                 )
 
-    @callback
-    def async_discover_entities() -> None:
-        update_registered_devices()
-        new_entities = _create_available_sensors(coordinator, known_unique_ids)
-        if new_entities:
-            known_unique_ids.update(entity.unique_id for entity in new_entities)
-            async_add_entities(new_entities)
-
-    async_discover_entities()
-    entry.async_on_unload(coordinator.async_add_listener(async_discover_entities))
+    update_registered_devices()
+    entry.async_on_unload(coordinator.async_add_listener(update_registered_devices))
+    async_discover_entities(hass, entry, async_add_entities, *SENSOR_FINDERS)
 
 
 class BeszelCoordinatorSensor(BeszelEntity, SensorEntity):
     """Base class for a sensor associated with a Beszel system."""
 
     entity_description: BeszelSensorDescription
-
-    def __init__(
-        self,
-        coordinator: BeszelDataUpdateCoordinator,
-        system_id: str,
-        description: BeszelSensorDescription,
-    ) -> None:
-        """Initialise the system sensor."""
-        super().__init__(coordinator, system_id)
-        self.entity_description = description
 
     @property
     def available(self) -> bool:
@@ -808,47 +174,28 @@ class BeszelNestedSensor(BeszelCoordinatorSensor):
         self,
         coordinator: BeszelDataUpdateCoordinator,
         system_id: str,
+        unique_id: str,
+        description: BeszelSensorDescription,
         parent_key: str,
         item_key: str,
-        description: BeszelSensorDescription,
         translation_placeholders: dict[str, str],
     ) -> None:
         """Initialise the nested sensor."""
-        super().__init__(coordinator, system_id, description)
+        super().__init__(coordinator, system_id, unique_id, description)
         self._item_key = item_key
         self._parent_key = parent_key
         self._attr_translation_placeholders = translation_placeholders
-        self._attr_unique_id = _nested_unique_id(
-            coordinator,
-            system_id,
-            parent_key,
-            item_key,
-            description.key,
-        )
 
     @property
     def native_value(self) -> Any:
         """Return the state of the sensor."""
-        return _nested_value(
-            self.system_data,
-            self._parent_key,
-            self._item_key,
-            self.entity_description,
-        )
+        stats = mapping(self.system_data.get("stats"))
+        item = mapping(stats.get(self._parent_key)).get(self._item_key)
+        return description_value(mapping(item), self.entity_description)
 
 
 class BeszelSensor(BeszelCoordinatorSensor):
     """Representation of a Beszel sensor."""
-
-    def __init__(
-        self,
-        coordinator: BeszelDataUpdateCoordinator,
-        system_id: str,
-        description: BeszelSensorDescription,
-    ) -> None:
-        """Initialise the sensor."""
-        super().__init__(coordinator, system_id, description)
-        self._attr_unique_id = _standard_unique_id(coordinator, system_id, description)
 
     @property
     def icon(self) -> str | None:
@@ -861,7 +208,13 @@ class BeszelSensor(BeszelCoordinatorSensor):
     @property
     def native_value(self) -> Any:
         """Return the state of the sensor."""
-        return _standard_value(self.system_data, self.entity_description)
+        description = self.entity_description
+        if description.data_source == "status":
+            status = str(self.system_data.get("status")).lower()
+            return status if status in description.options else "unknown"
+        return description_value(
+            mapping(self.system_data.get(description.data_source)), description
+        )
 
 
 class BeszelTemperatureSensor(BeszelCoordinatorSensor):
@@ -871,6 +224,7 @@ class BeszelTemperatureSensor(BeszelCoordinatorSensor):
         self,
         coordinator: BeszelDataUpdateCoordinator,
         system_id: str,
+        unique_id: str,
         temperature_key: str,
     ) -> None:
         """Initialise the temperature sensor."""
@@ -881,6 +235,7 @@ class BeszelTemperatureSensor(BeszelCoordinatorSensor):
         super().__init__(
             coordinator,
             system_id,
+            unique_id,
             BeszelSensorDescription(
                 key=temperature_key,
                 translation_key=translation_key,
@@ -888,9 +243,6 @@ class BeszelTemperatureSensor(BeszelCoordinatorSensor):
                 native_unit_of_measurement=UnitOfTemperature.CELSIUS,
                 state_class=SensorStateClass.MEASUREMENT,
             ),
-        )
-        self._attr_unique_id = _temperature_unique_id(
-            coordinator, system_id, temperature_key
         )
         if not is_cpu_temperature:
             self._attr_translation_placeholders = {
@@ -900,4 +252,5 @@ class BeszelTemperatureSensor(BeszelCoordinatorSensor):
     @property
     def native_value(self) -> Any:
         """Return the state of the sensor."""
-        return _temperature_value(self.system_data, self._temperature_key)
+        temperatures = mapping(mapping(self.system_data.get("stats")).get("t"))
+        return as_number(temperatures.get(self._temperature_key))
